@@ -60,8 +60,8 @@ GeometrySync::ApplyResult GeometrySync::apply(HWND ayuHwnd, QWidget *mainWindow,
         return ApplyResult::Failed;
     }
 
-    const OverlayRect r = computeOverlayRect(clientOrigin, clientSize, mainWindow->size(),
-                                             container->mapTo(mainWindow, QPoint(0, 0)),
+    const QPoint rel = container->mapTo(mainWindow, QPoint(0, 0));
+    const OverlayRect r = computeOverlayRect(clientOrigin, clientSize, mainWindow->size(), rel,
                                              container->size(), kAyuTitleBarHeight);
 
     ApplyResult result = ApplyResult::Skipped;
@@ -77,18 +77,6 @@ GeometrySync::ApplyResult GeometrySync::apply(HWND ayuHwnd, QWidget *mainWindow,
         m_lastH = r.h;
         m_lastValid = true;
         result = ApplyResult::Moved;
-
-        infrastructure::Logger::instance().debug(
-            "Telegram", QStringLiteral("geo: origin=%1,%2 rel=%3,%4 scale=%5 -> %6,%7 %8x%9")
-                            .arg(clientOrigin.x)
-                            .arg(clientOrigin.y)
-                            .arg(container->mapTo(mainWindow, QPoint(0, 0)).x())
-                            .arg(container->mapTo(mainWindow, QPoint(0, 0)).y())
-                            .arg(double(clientSize.cx) / mainWindow->width(), 0, 'f', 2)
-                            .arg(r.x)
-                            .arg(r.y)
-                            .arg(r.w)
-                            .arg(r.h));
     }
 
     // Region only when its SHAPE changed - not on every move.

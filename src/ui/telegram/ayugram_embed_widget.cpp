@@ -129,7 +129,11 @@ void AyuGramEmbedWidget::setupUi() {
     // top-level move/resize/activation).
     connect(m_stack, &QStackedWidget::currentChanged, this, [this](int) { refreshOverlay(); });
 
-    qApp->installEventFilter(this);
+    if (auto *w = window()) {
+        w->installEventFilter(this);
+    } else {
+        qApp->installEventFilter(this);
+    }
 }
 
 bool AyuGramEmbedWidget::eventFilter(QObject *obj, QEvent *event) {
@@ -461,9 +465,9 @@ void AyuGramEmbedWidget::installWinEventHook() {
         // Event-driven replacement for the old 1.5 s style/move polling:
         // FastHub_Telegram re-applying its chrome or moving triggers these events
         // and we react instantly instead of guessing on a timer.
-        m_winHook =
-            reinterpret_cast<void *>(SetWinEventHook(kEvtLocationChange, kEvtStyleChange, nullptr,
-                                                     &winEventThunk, 0, 0, WINEVENT_OUTOFCONTEXT));
+        m_winHook = reinterpret_cast<void *>(SetWinEventHook(kEvtLocationChange, kEvtStyleChange,
+                                                             nullptr, &winEventThunk, m_ayuPid, 0,
+                                                             WINEVENT_OUTOFCONTEXT));
     }
 }
 
@@ -584,9 +588,9 @@ void AyuGramEmbedWidget::shutdownEmbeddedProcess() {
         const HWND hwnd = ayu::WindowTracker::findWindow(query);
         if (hwnd) {
             PostMessageW(hwnd, WM_CLOSE, 0, 0);
-            if (!m_process->waitForFinished(3000)) {
-                m_process->kill();
-            }
+            // Non-blocking: ask the OS to terminate if it does not close
+            // gracefully. Never wait on the UI thread.
+            m_process->kill();
         }
     }
     m_attached = false;

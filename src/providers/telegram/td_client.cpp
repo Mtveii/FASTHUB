@@ -89,20 +89,22 @@ void TdClient::send(const QString &jsonRequest) {
     if (!isAvailable())
         return;
     std::lock_guard<std::mutex> lock(m_sendMutex);
-    reinterpret_cast<td_send_fn *>(m_sendFn)(m_clientIdValue, jsonRequest.toUtf8().constData());
+    const QByteArray payload = jsonRequest.toUtf8();
+    reinterpret_cast<td_send_fn *>(m_sendFn)(m_clientIdValue, payload.constData());
 }
 
 void TdClient::execute(const QString &jsonRequest) {
     if (!isAvailable())
         return;
-    reinterpret_cast<td_execute_fn *>(m_executeFn)(jsonRequest.toUtf8().constData());
+    const QByteArray payload = jsonRequest.toUtf8();
+    reinterpret_cast<td_execute_fn *>(m_executeFn)(payload.constData());
 }
 
 void TdClient::receiveLoop() {
     auto receive = reinterpret_cast<td_receive_timeout_fn *>(m_receiveFn);
     while (m_running.load()) {
-        // 1s timeout keeps shutdown latency bounded.
-        const char *raw = receive(1.0);
+        // 2.5s timeout reduces wakeups while keeping shutdown latency bounded.
+        const char *raw = receive(2.5);
         if (!raw) {
             continue;
         }

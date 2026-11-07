@@ -92,6 +92,7 @@ void TelegramWidget::loadMessages(const std::string &conversationId) {
 
     auto messages = m_provider->getMessages(conversationId);
     QString html;
+    html.reserve(static_cast<int>(messages.size()) * 128);
     for (const auto &msg : messages) {
         // Escape untrusted provider text: messages must never be able to
         // inject HTML into the rich-text display.
