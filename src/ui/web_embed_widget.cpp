@@ -25,12 +25,14 @@ WebEmbedWidget::WebEmbedWidget(const QString &name, const QString &homeUrl, QWid
                              QStringLiteral("/webprofiles/") + m_name;
     QDir().mkpath(dataPath);
 
+    qputenv("QTWEBENGINE_CHROMIUM_FLAGS", "--no-sandbox");
+
     auto *profile = new QWebEngineProfile(m_name, this);
     profile->setPersistentStoragePath(dataPath);
     profile->setHttpCacheType(QWebEngineProfile::DiskHttpCache);
     profile->setPersistentCookiesPolicy(QWebEngineProfile::ForcePersistentCookies);
     profile->setPersistentPermissionsPolicy(
-        QWebEngineProfile::PersistentPermissionsPolicy::AskEveryTime);
+        QWebEngineProfile::PersistentPermissionsPolicy::StoreOnDisk);
 
     // Pre-grant any previously stored media permissions so Discord/Steam
     // do not start with a stale "denied" state from an earlier run.
@@ -60,6 +62,10 @@ WebEmbedWidget::WebEmbedWidget(const QString &name, const QString &homeUrl, QWid
     connect(m_view->page(), &QWebEnginePage::permissionRequested, this,
             [](QWebEnginePermission permission) {
                 using PT = QWebEnginePermission::PermissionType;
+                infrastructure::Logger::instance().info(
+                    "WebEmbed", QString("permissionRequested: %1 for %2")
+                                    .arg(static_cast<int>(permission.permissionType()))
+                                    .arg(permission.origin().toString()));
                 switch (permission.permissionType()) {
                 case PT::MediaAudioCapture:
                 case PT::MediaVideoCapture:
