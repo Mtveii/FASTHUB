@@ -33,6 +33,11 @@ WebEmbedWidget::WebEmbedWidget(const QString &name, const QString &homeUrl, QWid
     profile->setPersistentCookiesPolicy(QWebEngineProfile::ForcePersistentCookies);
     profile->setPersistentPermissionsPolicy(
         QWebEngineProfile::PersistentPermissionsPolicy::StoreOnDisk);
+    // Discord's web client gates camera/mic features on the browser UA.
+    // Present a standard Chrome UA so WebRTC media capture is enabled.
+    profile->setHttpUserAgent(
+        QStringLiteral("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                       "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"));
 
     // Pre-grant any previously stored media permissions so Discord/Steam
     // do not start with a stale "denied" state from an earlier run.
