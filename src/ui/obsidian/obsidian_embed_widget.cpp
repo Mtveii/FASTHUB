@@ -8,6 +8,7 @@
 #include <QWebEngineView>
 #include <QWebEngineProfile>
 #include <QStandardPaths>
+#include <QMessageBox>
 
 #include <windows.h>
 #include <dwmapi.h>
@@ -184,8 +185,21 @@ void ObsidianEmbedWidget::launchOrAttach() {
     query.allowHidden = true;
     const HWND existing = ayu::WindowTracker::findWindow(query);
     if (existing) {
-        if (attachNativeWindow(reinterpret_cast<quint64>(existing))) {
-            return;
+        DWORD existingPid = 0;
+        GetWindowThreadProcessId(existing, &existingPid);
+        const bool spawnedByUs =
+            m_process && m_process->processId() > 0 && m_process->processId() == existingPid;
+        // Never silently take over the user's own Obsidian window: attaching
+        // strips its chrome and hides it whenever the tab is inactive.
+        if (spawnedByUs ||
+            QMessageBox::question(
+                this, QStringLiteral("Obsidian"),
+                QStringLiteral("An Obsidian window is already open. Embed it into FastHub?\n\n"
+                               "Its title bar will be hidden while embedded."),
+                QMessageBox::Yes | QMessageBox::No, QMessageBox::No) == QMessageBox::Yes) {
+            if (attachNativeWindow(reinterpret_cast<quint64>(existing))) {
+                return;
+            }
         }
     }
 
@@ -278,6 +292,11 @@ void ObsidianEmbedWidget::pollForWindow() {
     }
 
     const DWORD pid = m_process ? m_process->processId() : 0;
+    // Without a real pid WindowTracker matches EVERY top-level window;
+    // attaching here would strip chrome from an unrelated application.
+    if (pid == 0) {
+        return;
+    }
     ayu::WindowTracker::Query query;
     query.targetPid = pid; // Spawned process: exact pid, cheap path
     const HWND hwnd = ayu::WindowTracker::findWindow(query);
@@ -379,7 +398,7 @@ void ObsidianEmbedWidget::applyFramelessStyle(quint64 hwndRaw) {
 }
 
 void ObsidianEmbedWidget::refreshOverlay() {
-    if (m_state != EmbedState::Attached || !m_ayuHwnd) {
+    if (m_state != EmbedState::Attached || !m_ayuHwnd || !window()) {
         return;
     }
     const HWND ayu = reinterpret_cast<HWND>(m_ayuHwnd);
@@ -460,9 +479,11 @@ void ObsidianEmbedWidget::installWinEventHook() {
         // Event-driven replacement for the old 1.5 s style/move polling:
         // FastHub_Telegram re-applying its chrome or moving triggers these events
         // and we react instantly instead of guessing on a timer.
-        m_winHook =
-            reinterpret_cast<void *>(SetWinEventHook(kEvtLocationChange, kEvtStyleChange, nullptr,
-                                                     &winEventThunk, 0, 0, WINEVENT_OUTOFCONTEXT));
+        // Scope events to the embedded process: a system-wide hook floods
+        // the GUI thread with every window change on the desktop.
+        m_winHook = reinterpret_cast<void *>(SetWinEventHook(
+            kEvtLocationChange, kEvtStyleChange, nullptr, &winEventThunk, m_ayuPid, 0,
+            WINEVENT_OUTOFCONTEXT));
     }
 }
 
@@ -583,9 +604,13 @@ void ObsidianEmbedWidget::shutdownEmbeddedProcess() {
         const HWND hwnd = ayu::WindowTracker::findWindow(query);
         if (hwnd) {
             PostMessageW(hwnd, WM_CLOSE, 0, 0);
-            if (!m_process->waitForFinished(3000)) {
-                m_process->kill();
-            }
+            // waitForFinished() would freeze the Qt event loop for 3 s.
+            // The timer is parented to the process, so it cannot outlive it.
+            QTimer::singleShot(1500, m_process, [this]() {
+                if (m_process && m_process->state() == QProcess::Running) {
+                    m_process->kill();
+                }
+            });
         }
     }
     m_attached = false;

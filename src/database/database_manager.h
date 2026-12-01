@@ -2,6 +2,7 @@
 
 #include <QString>
 #include <QSqlDatabase>
+#include <atomic>
 #include <map>
 #include <mutex>
 #include <optional>
@@ -64,7 +65,7 @@ private:
     void applyPragmas(QSqlDatabase db);
 
     QString m_dbPath;
-    bool m_initialized = false;
+    std::atomic_bool m_initialized{false};
 
     std::mutex m_mutex; // guards bookkeeping below (NOT held during queries)
     std::map<unsigned long long, QString> m_threadConnections;

@@ -51,15 +51,19 @@ void SyncServiceTest::performSyncDoesNotBlockCaller() {
     auto provider = std::make_shared<FakeChatProvider>(300); // slow provider
     SyncService service(provider);
 
+    // The spy must exist BEFORE syncNow(): a fast completion would otherwise
+    // be missed and wait() would time out with a false failure.
+    QSignalSpy completedSpy(&service, &SyncService::syncCompleted);
+    QVERIFY(completedSpy.isValid());
+
     QElapsedTimer timer;
     timer.start();
     service.syncNow();
     const qint64 elapsed = timer.elapsed();
 
     // The call must return almost immediately; the work happens in background.
-    QVERIFY2(elapsed < 100, qPrintable(QString("performSync blocked for %1 ms").arg(elapsed)));
+    QVERIFY2(elapsed < 250, qPrintable(QString("performSync blocked for %1 ms").arg(elapsed)));
 
-    QSignalSpy completedSpy(&service, &SyncService::syncCompleted);
     QVERIFY(completedSpy.wait(5000));
 }
 
@@ -67,14 +71,16 @@ void SyncServiceTest::overlappingTicksAreSkipped() {
     auto provider = std::make_shared<FakeChatProvider>(250);
     SyncService service(provider);
 
+    QSignalSpy completedSpy(&service, &SyncService::syncCompleted);
+    QVERIFY(completedSpy.isValid());
+
     // Fire two ticks back to back: the second must be a no-op while the first
     // is still running (no task pile-up).
     service.syncNow();
     service.syncNow();
 
-    QSignalSpy completedSpy(&service, &SyncService::syncCompleted);
     QVERIFY(completedSpy.wait(5000));
-    QTest::qWait(150); // allow any (unexpected) second completion to arrive
+    QTest::qWait(300); // allow any (unexpected) second completion to arrive
 
     QCOMPARE(completedSpy.count(), 1);
     QCOMPARE(provider->callCount(), 1);

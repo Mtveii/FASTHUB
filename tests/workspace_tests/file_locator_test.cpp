@@ -26,6 +26,7 @@ private slots:
     void initTestCase();
     void findsExactNameRecursively();
     void fallsBackToBaseNameAndMd();
+    void mdLinkResolvesOtherExtension();
     void rejectsPathsAndMissingRoots();
     void createIfMissingCreatesMd();
 
@@ -59,6 +60,12 @@ void FileLocatorTest::fallsBackToBaseNameAndMd() {
     QCOMPARE(FileLocator::findFileByName(m_root.path(), "top"), m_root.filePath("top.md"));
     // Unknown note returns empty.
     QVERIFY(FileLocator::findFileByName(m_root.path(), "no-such-note").isEmpty());
+}
+
+void FileLocatorTest::mdLinkResolvesOtherExtension() {
+    // [[plain.md]] must still resolve to plain.txt by base name.
+    QCOMPARE(FileLocator::findFileByName(m_root.path(), "plain.md"),
+             m_root.filePath("plain.txt"));
 }
 
 void FileLocatorTest::rejectsPathsAndMissingRoots() {

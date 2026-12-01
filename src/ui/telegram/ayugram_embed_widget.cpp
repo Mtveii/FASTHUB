@@ -282,6 +282,12 @@ void AyuGramEmbedWidget::pollForWindow() {
     }
 
     const DWORD pid = m_process ? m_process->processId() : 0;
+    // QProcess::processId() is 0 until the OS assigns a pid. WindowTracker
+    // treats targetPid==0 as "no filter", which would capture an arbitrary
+    // window and strip its chrome - never search without a real pid.
+    if (pid == 0) {
+        return;
+    }
     ayu::WindowTracker::Query query;
     query.targetPid = pid; // Spawned process: exact pid, cheap path
     const HWND hwnd = ayu::WindowTracker::findWindow(query);
@@ -384,7 +390,7 @@ void AyuGramEmbedWidget::applyFramelessStyle(quint64 hwndRaw) {
 }
 
 void AyuGramEmbedWidget::refreshOverlay() {
-    if (m_state != EmbedState::Attached || !m_ayuHwnd) {
+    if (m_state != EmbedState::Attached || !m_ayuHwnd || !window()) {
         return;
     }
     const HWND ayu = reinterpret_cast<HWND>(m_ayuHwnd);
@@ -588,9 +594,14 @@ void AyuGramEmbedWidget::shutdownEmbeddedProcess() {
         const HWND hwnd = ayu::WindowTracker::findWindow(query);
         if (hwnd) {
             PostMessageW(hwnd, WM_CLOSE, 0, 0);
-            // Non-blocking: ask the OS to terminate if it does not close
-            // gracefully. Never wait on the UI thread.
-            m_process->kill();
+            // Non-blocking: give the app time to flush its data, then kill
+            // only if it ignored WM_CLOSE. Never wait on the UI thread.
+            // The timer is parented to the process, so it cannot outlive it.
+            QTimer::singleShot(1500, m_process, [this]() {
+                if (m_process && m_process->state() == QProcess::Running) {
+                    m_process->kill();
+                }
+            });
         }
     }
     m_attached = false;

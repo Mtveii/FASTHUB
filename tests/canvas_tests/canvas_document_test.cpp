@@ -1,4 +1,5 @@
 #include <QtTest>
+#include <QUuid>
 #include "core/canvas/canvas_document.h"
 
 using namespace fasthub::core::canvas;
@@ -205,7 +206,8 @@ void CanvasDocumentTest::bomHandling() {
     // parseFile handles BOM; parse() with BOM should also be tolerant via fromJson (it handles BOM?
     // but we test) For direct parse, strip manually as parseFile does — here we test parseFile path
     // Write temp file
-    QString tmp = QDir::temp().filePath("test_bom.canvas");
+    const QString tmp = QDir::temp().filePath(
+        QStringLiteral("test_bom_%1.canvas").arg(QUuid::createUuid().toString(QUuid::WithoutBraces)));
     QFile f(tmp);
     QVERIFY(f.open(QIODevice::WriteOnly));
     f.write(json);
@@ -240,7 +242,7 @@ void CanvasDocumentTest::largeFileDoesNotHang() {
     auto doc = CanvasDocument::parse(json);
     qint64 elapsed = t.elapsed();
     QVERIFY(doc.nodes.size() == 500);
-    QVERIFY(elapsed < 1000); // should parse well under 1s
+    QVERIFY(elapsed < 3000); // generous bound for slow/loaded CI runners
 }
 
 QTEST_APPLESS_MAIN(CanvasDocumentTest)

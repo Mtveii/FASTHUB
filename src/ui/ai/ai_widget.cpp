@@ -17,7 +17,8 @@ AIWidget::AIWidget(std::shared_ptr<providers::ai::AIProvider> aiProvider, QWidge
 
 void AIWidget::pullContext() {
     const QString ctx = ContextBroker::instance().buildAiContext();
-    if (!ctx.isEmpty()) {
+    // Never destroy text the user typed into the context box by hand.
+    if (!ctx.isEmpty() && m_contextInput->toPlainText().trimmed().isEmpty()) {
         m_contextInput->setPlainText(ctx);
     }
 }

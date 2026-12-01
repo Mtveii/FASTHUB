@@ -1,10 +1,12 @@
 #pragma once
 
 #include <QDialog>
+#include <QFutureWatcher>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QTimer>
 #include <memory>
+#include <vector>
 #include "core/i_search_provider.h"
 
 namespace fasthub::ui {
@@ -19,6 +21,10 @@ public:
 private slots:
     void onSearchTextChanged(const QString &text);
     void runSearch();
+    void showResults();
+
+protected:
+    bool eventFilter(QObject *obj, QEvent *event) override;
 
 private:
     void setupUi();
@@ -27,6 +33,7 @@ private:
     QLineEdit *m_searchLineEdit;
     QListWidget *m_resultsListWidget;
     QTimer *m_debounceTimer = nullptr;
+    QFutureWatcher<std::vector<core::SearchResult>> m_searchWatcher;
 };
 
 } // namespace fasthub::ui

@@ -130,7 +130,7 @@ void MainWindow::setupUi() {
                       kTabs[5].title);
 
     connect(m_topTabs, &QTabWidget::currentChanged, this, [this](int index) {
-        if (index == 4 && m_aiWidget) {
+        if (m_aiWidget && index == m_topTabs->indexOf(m_aiWidget)) {
             m_aiWidget->pullContext();
         }
     });
@@ -147,9 +147,14 @@ void MainWindow::setupUi() {
     connect(
         &InterfaceSettings::instance(), &InterfaceSettings::tabIconSizeChanged, this,
         [this](int px) {
-            for (int i = 0; i < m_topTabs->count(); ++i) {
-                m_topTabs->setTabIcon(
-                    i, IconUtil::tintedIcon(kTabs[i].iconResource, kTabs[i].accent, px));
+            // Tab order includes Obsidian (index 3) and has 7 entries while
+            // kTabs has 6 - index kTabs directly would read past the array.
+            const int tabIconIndex[] = {0, 1, 2, 0, 3, 4, 5};
+            for (int i = 0; i < m_topTabs->count() &&
+                            i < static_cast<int>(sizeof(tabIconIndex) / sizeof(tabIconIndex[0]));
+                 ++i) {
+                const TabEntry &entry = kTabs[tabIconIndex[i]];
+                m_topTabs->setTabIcon(i, IconUtil::tintedIcon(entry.iconResource, entry.accent, px));
             }
         },
         Qt::UniqueConnection);

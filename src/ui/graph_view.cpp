@@ -1,6 +1,7 @@
 #include "graph_view.h"
 
 #include <QApplication>
+#include <QPointer>
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
@@ -174,7 +175,10 @@ void GraphView::setWorkspaceRoot(const QString &root) {
     auto *loadingText = scene()->addText(QStringLiteral("Calculating graph layout..."));
     loadingText->setDefaultTextColor(kTextColor);
 
-    QFuture<void> future = QtConcurrent::run([this, root]() {
+    // The worker outlives this widget if the user closes the app mid-scan.
+    // QPointer keeps the queued callback from dereferencing a dead GraphView.
+    QPointer<GraphView> self(this);
+    QFuture<void> future = QtConcurrent::run([self, root]() {
         QHash<QString, QPair<QPair<QPointF, bool>, qint64>> cache;
         const QString cachePath = root + "/.fasthub/graph_cache.json";
         QFile cacheFile(cachePath);
@@ -250,30 +254,27 @@ void GraphView::setWorkspaceRoot(const QString &root) {
             }
         }
 
-        for (int i = 0; i < nodes.size(); ++i) {
-            const qreal angle = (i * 2.0 * M_PI) / qMax(1, nodes.size());
-            const qreal r = 150.0 + (i % 50);
-            nodes[i].pos = QPointF(r * std::cos(angle), r * std::sin(angle));
+        if (!self) {
+            return;
         }
-
         QMetaObject::invokeMethod(
-            this,
-            [this, root, nodes, edges]() {
-                if (m_root != root)
+            self.data(),
+            [self, root, nodes, edges]() {
+                if (!self || self->m_root != root)
                     return;
-                if (scene())
-                    scene()->clear();
-                m_nodes = nodes;
-                m_edges = edges;
+                if (self->scene())
+                    self->scene()->clear();
+                self->m_nodes = nodes;
+                self->m_edges = edges;
 
-                if (m_nodes.isEmpty()) {
-                    auto *placeholder =
-                        scene()->addText(QStringLiteral("No Markdown notes in this workspace."));
+                if (self->m_nodes.isEmpty()) {
+                    auto *placeholder = self->scene()->addText(
+                        QStringLiteral("No Markdown notes in this workspace."));
                     placeholder->setDefaultTextColor(kTextColor);
                     return;
                 }
-                buildScene();
-                startSimulation();
+                self->buildScene();
+                self->startSimulation();
             },
             Qt::QueuedConnection);
     });

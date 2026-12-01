@@ -10,6 +10,8 @@
 #include <QUrlQuery>
 #include <QUrl>
 
+#include <memory>
+
 #include "infrastructure/logger.h"
 #include "infrastructure/secure_storage.h"
 
@@ -83,17 +85,28 @@ void DiscordOauthService::onCallbackConnection() {
     if (!socket) {
         return;
     }
-    connect(socket, &QTcpSocket::readyRead, this, [this, socket]() {
-        const QByteArray request = socket->readAll();
-        const QString line = QString::fromUtf8(request.split('\r').value(0));
+    auto buffer = std::make_shared<QByteArray>();
+    auto handled = std::make_shared<bool>(false);
+    connect(socket, &QTcpSocket::readyRead, this, [this, socket, buffer, handled]() {
+        if (*handled) {
+            return;
+        }
+        buffer->append(socket->readAll());
+        // A browser request can arrive in several TCP chunks. Wait for the
+        // complete header before exchanging the (single-use) auth code.
+        const int headerEnd = buffer->indexOf("\r\n\r\n");
+        if (headerEnd < 0) {
+            return;
+        }
+        *handled = true;
 
         // Example: GET /callback?code=abc&state=xyz HTTP/1.1
-        const int codeIdx = line.indexOf(QStringLiteral("code="));
-        QString code;
-        if (codeIdx >= 0) {
-            const QString tail = line.mid(codeIdx + 4);
-            code = tail.section('&', 0, 0);
-        }
+        const QByteArray requestLine = buffer->left(headerEnd).split('\n').value(0).trimmed();
+        const QByteArray target = requestLine.split(' ').value(1);
+        const int queryStart = target.indexOf('?');
+        const QUrlQuery query(queryStart >= 0 ? QString::fromUtf8(target.mid(queryStart + 1))
+                                              : QString());
+        const QString code = query.queryItemValue(QStringLiteral("code")); // fully decoded
 
         const QByteArray body =
             "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\n\r\n"

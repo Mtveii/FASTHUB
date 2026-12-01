@@ -239,7 +239,7 @@ void AppearanceWidget::setupUi() {
         if (!item)
             return;
         const QString id = item->data(Qt::UserRole).toString();
-        if (!id.startsWith(QStringLiteral("custom-")))
+        if (!ThemeManager::instance().isCustomTheme(id))
             return;
 
         QMenu menu(this);

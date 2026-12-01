@@ -91,14 +91,44 @@ bool TelegramProvider::sendMessage(const std::string &conversationId, const std:
     msg.timestamp = std::chrono::duration_cast<std::chrono::seconds>(
                         std::chrono::system_clock::now().time_since_epoch())
                         .count();
+    // LOCAL FIRST: always keep a local copy. With an authorized TDLib session
+    // also deliver the message for real; in offline demo mode say so honestly.
+    const bool deliver = isTdlibAvailable() && m_authorized;
     msg.isOutgoing = true;
-    msg.isPending = false;
+    msg.isPending = deliver;
 
-    bool saved = database::DatabaseManager::instance().saveMessage(msg, "telegram");
-    if (saved) {
-        infrastructure::Logger::instance().info("Telegram", "Message sent and cached locally.");
+    auto &db = database::DatabaseManager::instance();
+    if (!db.saveMessage(msg, "telegram")) {
+        return false;
     }
-    return saved;
+    if (!deliver) {
+        infrastructure::Logger::instance().warn(
+            "Telegram", "No authorized TDLib session: message cached locally only.");
+        return true;
+    }
+
+    const auto separator = conversationId.find(':');
+    const std::string externalId =
+        separator == std::string::npos ? conversationId : conversationId.substr(separator + 1);
+    bool ok = false;
+    const qlonglong chatId = QString::fromStdString(externalId).toLongLong(&ok);
+    if (!ok) {
+        infrastructure::Logger::instance().warn(
+            "Telegram", "Cannot send: conversation has no numeric Telegram chat id.");
+        return false;
+    }
+
+    const QJsonObject textObject{{QStringLiteral("@type"), QStringLiteral("text")},
+                                 {QStringLiteral("text"), QString::fromStdString(text)}};
+    const QJsonObject content{{QStringLiteral("@type"), QStringLiteral("inputMessageText")},
+                              {QStringLiteral("text"), textObject}};
+    const QJsonObject request{{QStringLiteral("@type"), QStringLiteral("sendMessage")},
+                              {QStringLiteral("chat_id"), chatId},
+                              {QStringLiteral("input_message_content"), content},
+                              {QStringLiteral("@extra"), QString::fromStdString(msg.internalId)}};
+    m_tdClient->send(QString::fromUtf8(QJsonDocument(request).toJson(QJsonDocument::Compact)));
+    infrastructure::Logger::instance().info("Telegram", "Message queued in TDLib and cached locally.");
+    return true;
 }
 
 bool TelegramProvider::login(const std::string &phoneNumber) {
@@ -175,11 +205,38 @@ void TelegramProvider::onTdUpdate(const QJsonObject &update) {
                         update);
     } else if (type == QLatin1String("updateOption")) {
         // Options like @id may carry errors for bad api_id.
+    } else if (type == QLatin1String("updateMessageSendSucceeded")) {
+        const QJsonObject message = update.value(QStringLiteral("message")).toObject();
+        const qlonglong chatId = message.value(QStringLiteral("chat_id")).toVariant().toLongLong();
+        const QString body = message.value(QStringLiteral("content"))
+                                 .toObject()
+                                 .value(QStringLiteral("text"))
+                                 .toObject()
+                                 .value(QStringLiteral("text"))
+                                 .toString();
+        markMessageDelivered(chatId, body);
     } else if (type == QLatin1String("error")) {
         infrastructure::Logger::instance().warn("Telegram", "TDLib error: " +
                                                                 update.value("message").toString());
         emit qrLoginStateChanged(QStringLiteral("error"), QString(),
                                  update.value("message").toString());
+    }
+}
+
+void TelegramProvider::markMessageDelivered(qlonglong chatId, const QString &text) {
+    if (text.isEmpty()) {
+        return;
+    }
+    auto &db = database::DatabaseManager::instance();
+    const std::string convId =
+        core::IdUtils::makeInternalId("telegram", QString::number(chatId).toStdString());
+    for (auto &message : db.getMessages(convId)) {
+        if (message.isPending && message.isOutgoing &&
+            QString::fromStdString(message.text) == text) {
+            message.isPending = false;
+            db.saveMessage(message, "telegram");
+            break;
+        }
     }
 }
 
@@ -199,10 +256,12 @@ void TelegramProvider::handleAuthState(const QString &authState, const QJsonObje
         // Phone number step: immediately switch to QR flow instead.
         startQrLogin();
     } else if (authState == QLatin1String("authorizationStateReady")) {
+        m_authorized = true;
         m_status = core::ProviderStatus::Available;
         infrastructure::Logger::instance().info("Telegram", "TDLib authorization ready.");
         emit qrLoginStateChanged(QStringLiteral("ready"), QString(), QStringLiteral("Authorized."));
     } else if (authState == QLatin1String("authorizationStateClosed")) {
+        m_authorized = false;
         m_parametersSet = false;
     } else if (authState == QLatin1String("authorizationStateLoggingOut") ||
                authState == QLatin1String("authorizationStateWaitCode") ||

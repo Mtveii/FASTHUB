@@ -18,8 +18,11 @@ class SetupDialog : public QDialog {
 public:
     explicit SetupDialog(QWidget *parent = nullptr);
 
-    /// @brief Directory chosen by the user (valid after exec() returns Accepted).
+    /// @brief Directory chosen by the user (defaults to home when skipped).
     QString workspacePath() const;
+
+    /// @brief True when the user explicitly chose to skip onboarding.
+    bool wasSkipped() const { return m_skipped; }
 
 private slots:
     void browse();
@@ -31,6 +34,7 @@ private:
     QLineEdit *m_pathEdit;
     QPushButton *m_browseButton;
     QPushButton *m_okButton;
+    bool m_skipped = false;
 };
 
 } // namespace fasthub::ui

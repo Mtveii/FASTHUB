@@ -33,13 +33,14 @@ QString resolveWorkspacePath() {
     }
 
     fasthub::ui::SetupDialog dialog;
-    if (dialog.exec() == QDialog::Accepted) {
+    const int result = dialog.exec();
+    // An explicit Skip uses the home folder. Closing with Esc does NOT mark
+    // onboarding done: the next launch must be able to ask again.
+    if (result == QDialog::Accepted || dialog.wasSkipped()) {
         path = dialog.workspacePath();
         db.setSetting(kSettingWorkspacePath, path);
+        db.setSetting(kSettingOnboardingDone, "1");
     }
-    // Mark done even if skipped, so we don't nag every launch; the user can
-    // still pick a folder later from the Workspace tab.
-    db.setSetting(kSettingOnboardingDone, "1");
     return path;
 }
 

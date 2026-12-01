@@ -48,6 +48,9 @@ public:
     /// @brief Deletes a user-defined theme by id (built-ins are protected).
     bool removeCustomTheme(const QString &id);
 
+    /// @brief True for themes loaded from disk (deletable in the UI).
+    bool isCustomTheme(const QString &id) const;
+
 signals:
     void themeApplied(const QString &id);
 

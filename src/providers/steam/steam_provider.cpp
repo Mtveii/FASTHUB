@@ -127,6 +127,13 @@ void SteamProvider::fetchFriendsList() {
 
     handleReply(m_http.get(QNetworkRequest(url)), [this](const QJsonDocument &doc) {
         const QStringList ids = SteamPresenceCodec::parseFriendIds(doc);
+        const QJsonObject friendsList = doc.object().value(QStringLiteral("friendslist")).toObject();
+        if (ids.isEmpty() && !friendsList.contains(QStringLiteral("friends"))) {
+            // An error page or a truncated response must never be reported
+            // to the user as "no friends on list".
+            enterDegraded(QStringLiteral("response without friendslist"));
+            return;
+        }
         if (ids.isEmpty()) {
             applySnapshot({});
             m_status = core::ProviderStatus::Available;
@@ -170,8 +177,9 @@ void SteamProvider::handleReply(QNetworkReply *reply,
                                 std::function<void(const QJsonDocument &)> onOk) {
     connect(reply, &QNetworkReply::finished, this, [this, reply, onOk]() {
         reply->deleteLater();
-        m_fetchInProgress = false;
-
+        // Keep the guard set until the whole two-request chain finishes:
+        // clearing it here lets a timer tick start an overlapping poll while
+        // the summaries request is still in flight.
         if (reply->error() != QNetworkReply::NoError) {
             enterDegraded(reply->errorString());
             return;
@@ -215,6 +223,7 @@ void SteamProvider::applySnapshot(const QMap<QString, SteamPresence> &fresh) {
 
 void SteamProvider::enterDegraded(const QString &reason) {
     // MODULAR PROVIDERS: degrade this module only, never touch others.
+    m_fetchInProgress = false;
     m_status = core::ProviderStatus::Unavailable;
     m_lastStatus = QStringLiteral("degraded: %1").arg(reason);
     infrastructure::Logger::instance().warn("Steam", m_lastStatus);

@@ -38,11 +38,10 @@ void FtsSearchTest::findsIndexedDocument() {
 void FtsSearchTest::hostileQueryReturnsSafely() {
     SearchProvider provider;
 
-    // None of these may throw / crash; they are treated as plain text terms.
-    const auto r1 = provider.search("NOT NEAR ( ) ^");
-    const auto r2 = provider.search("release\" OR title:body*");
-    QVERIFY(r2.empty() || !r2.empty()); // Any result set is acceptable.
-    Q_UNUSED(r1);
+    // FTS operators must be treated as plain text: no syntax error, and no
+    // match against the indexed "release" document.
+    QVERIFY(provider.search("NOT NEAR ( ) ^").empty());
+    QVERIFY(provider.search("release\" OR title:body*").empty());
 
     // Empty query returns no results and must not error.
     QVERIFY(provider.search("").empty());

@@ -87,10 +87,59 @@ bool CanvasWidget::saveToFile() const {
     return file.commit();
 }
 
+void CanvasWidget::pushUndo() {
+    m_undoStack.append(m_document);
+    if (m_undoStack.size() > 50) {
+        m_undoStack.removeFirst();
+    }
+    m_redoStack.clear();
+}
+
+void CanvasWidget::rebuildScene() {
+    if (m_scene) {
+        m_scene->setDocument(m_document, m_filePath);
+    }
+    if (m_hintLabel) {
+        if (m_document.nodes.isEmpty()) {
+            m_hintLabel->show();
+            m_hintLabel->raise();
+        } else {
+            m_hintLabel->hide();
+        }
+    }
+    if (m_backlinksLabel) {
+        m_backlinksLabel->setText(
+            QStringLiteral("Обратных ссылок: %1").arg(m_document.edges.size()));
+        m_backlinksLabel->adjustSize();
+    }
+    updateWidgetPositions();
+}
+
+void CanvasWidget::undo() {
+    if (m_undoStack.isEmpty()) {
+        return;
+    }
+    m_redoStack.append(m_document);
+    m_document = m_undoStack.takeLast();
+    rebuildScene();
+    saveToFile();
+}
+
+void CanvasWidget::redo() {
+    if (m_redoStack.isEmpty()) {
+        return;
+    }
+    m_undoStack.append(m_document);
+    m_document = m_redoStack.takeLast();
+    rebuildScene();
+    saveToFile();
+}
+
 void CanvasWidget::createCardWidget(const QString &text, int x, int y, int w, int h,
                                     const QString &colorId) {
     // MVP: add a new Text node to the document and refresh scene
     // This keeps model as source of truth (no direct QWidget create)
+    pushUndo();
     core::canvas::CanvasNode n;
     n.id = QString("node_%1").arg(QDateTime::currentMSecsSinceEpoch());
     n.type = core::canvas::CanvasNodeType::Text;
@@ -180,12 +229,46 @@ void CanvasWidget::setupUi() {
                 }
             });
         }
+        // Settings / hint (1st)
+        if (btns.size() >= 1) {
+            connect(btns[0], &QToolButton::clicked, this, [this]() {
+                if (m_hintLabel) {
+                    m_hintLabel->show();
+                    m_hintLabel->raise();
+                }
+            });
+        }
+        // Add card (2nd): centre of the current viewport.
+        if (btns.size() >= 2) {
+            connect(btns[1], &QToolButton::clicked, this, [this]() {
+                const QPointF centre = m_view ? m_view->mapToScene(m_view->viewport()->rect().center())
+                                              : QPointF(0, 0);
+                createCardWidget(QStringLiteral("Новая текстовая карточка."), int(centre.x()) - 90,
+                                 int(centre.y()) - 45, 180, 90, QStringLiteral("1"));
+            });
+        }
         // Fit-to-view button (4th)
         if (btns.size() >= 4) {
             connect(btns[3], &QToolButton::clicked, this, [this]() {
                 if (m_view && m_scene)
                     m_view->centerOn(m_scene->itemsBoundingRect().center());
             });
+        }
+        if (btns.size() >= 8) {
+            connect(btns[2], &QToolButton::clicked, this, [this]() {
+                if (m_view)
+                    m_view->resetTransform();
+            });
+            connect(btns[4], &QToolButton::clicked, this, [this]() {
+                if (m_view)
+                    m_view->scale(0.8, 0.8);
+            });
+            connect(btns[5], &QToolButton::clicked, this, [this]() {
+                if (m_view)
+                    m_view->scale(1.25, 1.25);
+            });
+            connect(btns[6], &QToolButton::clicked, this, [this]() { undo(); });
+            connect(btns[7], &QToolButton::clicked, this, [this]() { redo(); });
         }
     }
 

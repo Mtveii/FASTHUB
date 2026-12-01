@@ -35,7 +35,7 @@ QString searchRoot(const QString &rootPath, const QString &target) {
             exactMatch = candidate;
             break; // cannot do better
         }
-        if (baseMatch.isEmpty() && namesEqual(info.completeBaseName(), targetFullName)) {
+        if (baseMatch.isEmpty() && namesEqual(info.completeBaseName(), targetBaseName)) {
             baseMatch = candidate;
             continue;
         }

@@ -1,7 +1,9 @@
 #pragma once
 
 #include "core/i_plugin.h"
+#include <cstddef>
 #include <memory>
+#include <utility>
 #include <vector>
 
 namespace fasthub::plugins {
@@ -21,6 +23,8 @@ private:
     ~PluginManager() = default;
 
     std::vector<std::shared_ptr<core::IPlugin>> m_plugins;
+    /// Cached at registration: getManifest() may throw in a plugin's code.
+    std::vector<core::PluginManifest> m_manifests;
 };
 
 } // namespace fasthub::plugins

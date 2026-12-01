@@ -30,12 +30,10 @@ QString sanitizeFtsQuery(const std::string &raw) {
     QStringList phrases;
     const QStringList tokens = text.split(' ', Qt::SkipEmptyParts);
     for (const QString &token : tokens) {
-        QString escaped = token;
-        escaped.replace('"', QStringLiteral("\"\""));
-        // Cap token length to avoid pathological inputs.
-        if (escaped.size() > 64) {
-            escaped = escaped.left(64);
-        }
+        // Cap BEFORE escaping: cutting afterwards can split a doubled quote
+        // and produce an unterminated FTS5 phrase.
+        QString escaped = token.left(64);
+        escaped.replace(QLatin1Char('"'), QStringLiteral("\"\""));
         phrases.append(QStringLiteral("\"%1\"").arg(escaped));
     }
     return phrases.join(QLatin1Char(' '));
@@ -68,7 +66,7 @@ QSqlDatabase DatabaseManager::connectionForThread() {
     auto it = m_threadConnections.find(tid);
     if (it != m_threadConnections.end()) {
         QSqlDatabase existing = QSqlDatabase::database(it->second, false);
-        if (existing.isValid()) {
+        if (existing.isValid() && existing.isOpen()) {
             return existing;
         }
     }
@@ -92,7 +90,10 @@ QSqlDatabase DatabaseManager::connectionForThread() {
 bool DatabaseManager::initialize(const QString &dbPath) {
     QFileInfo info(dbPath);
     QDir().mkpath(info.absolutePath());
-    m_dbPath = dbPath;
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_dbPath = dbPath;
+    }
 
     if (!m_initialized) {
         QSqlDatabase db = connectionForThread();
@@ -147,7 +148,9 @@ bool DatabaseManager::runMigrations(QSqlDatabase db) {
         "  source,"
         "  title,"
         "  body"
-        ");"};
+        ");",
+        "CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL);",
+        "INSERT OR IGNORE INTO schema_version(version) VALUES (1);"};
 
     for (const QString &qStr : migrationQueries) {
         if (!query.exec(qStr)) {
@@ -157,6 +160,35 @@ bool DatabaseManager::runMigrations(QSqlDatabase db) {
         }
     }
 
+    // CREATE TABLE IF NOT EXISTS does not upgrade existing databases. Add
+    // columns introduced after v1 explicitly so an old DB keeps working.
+    auto ensureColumn = [&db](const QString &table, const QString &column,
+                              const QString &declaration) {
+        QSqlQuery pragma(db);
+        pragma.exec(QStringLiteral("PRAGMA table_info(%1);").arg(table));
+        while (pragma.next()) {
+            if (pragma.value(1).toString() == column) {
+                return true;
+            }
+        }
+        QSqlQuery alter(db);
+        if (!alter.exec(QStringLiteral("ALTER TABLE %1 ADD COLUMN %2;").arg(table, declaration))) {
+            infrastructure::Logger::instance().error(
+                "DB", "Migration failed: " + alter.lastError().text());
+            return false;
+        }
+        return true;
+    };
+
+    if (!ensureColumn(QStringLiteral("messages"), QStringLiteral("is_pending"),
+                      QStringLiteral("is_pending INTEGER DEFAULT 0")) ||
+        !ensureColumn(QStringLiteral("conversations"), QStringLiteral("unread_count"),
+                      QStringLiteral("unread_count INTEGER DEFAULT 0"))) {
+        return false;
+    }
+    if (!query.exec(QStringLiteral("UPDATE schema_version SET version = 2 WHERE version < 2;"))) {
+        infrastructure::Logger::instance().warn("DB", "Failed to bump schema_version to 2");
+    }
     return true;
 }
 
@@ -253,7 +285,15 @@ bool DatabaseManager::saveMessage(const core::Message &message, const std::strin
     if (!m_initialized)
         return false;
 
-    QSqlQuery query(connectionForThread());
+    // Message and its FTS entry must either both land or neither: a partial
+    // write leaves search showing text that is absent from the chat.
+    QSqlDatabase db = connectionForThread();
+    if (!db.transaction()) {
+        infrastructure::Logger::instance().warn("DB", "Failed to start saveMessage transaction");
+        return false;
+    }
+
+    QSqlQuery query(db);
     query.prepare("INSERT OR REPLACE INTO messages (internal_id, conversation_id, sender_name, "
                   "text, timestamp, is_outgoing, is_pending) "
                   "VALUES (:internal_id, :conversation_id, :sender_name, :text, :timestamp, "
@@ -269,14 +309,20 @@ bool DatabaseManager::saveMessage(const core::Message &message, const std::strin
     if (!query.exec()) {
         infrastructure::Logger::instance().error("DB",
                                                  "saveMessage failed: " + query.lastError().text());
+        db.rollback();
         return false;
     }
 
-    // Keep FTS index consistent with the messages table. Failure is logged
-    // but does not invalidate the saved message itself.
     if (!indexDocumentLocked(message.internalId, source, message.senderName, message.text)) {
         infrastructure::Logger::instance().warn(
             "DB", "FTS indexing failed for message: " + QString::fromStdString(message.internalId));
+        db.rollback();
+        return false;
+    }
+    if (!db.commit()) {
+        infrastructure::Logger::instance().error("DB", "saveMessage commit failed");
+        db.rollback();
+        return false;
     }
     return true;
 }
@@ -322,8 +368,20 @@ bool DatabaseManager::indexDocument(const std::string &internalId, const std::st
 
 bool DatabaseManager::indexDocumentLocked(const std::string &internalId, const std::string &source,
                                           const std::string &title, const std::string &body) {
+    // FTS5 shadow tables have no UNIQUE constraint, so INSERT OR REPLACE
+    // would append a second copy of the row on every re-index.
+    const QString idValue = QString::fromStdString(internalId);
+    QSqlQuery deleteQuery(connectionForThread());
+    deleteQuery.prepare("DELETE FROM search_index_fts WHERE internal_id = :id;");
+    deleteQuery.bindValue(":id", idValue);
+    if (!deleteQuery.exec()) {
+        infrastructure::Logger::instance().warn(
+            "DB", "FTS cleanup failed: " + deleteQuery.lastError().text());
+        return false;
+    }
+
     QSqlQuery query(connectionForThread());
-    query.prepare("INSERT OR REPLACE INTO search_index_fts (internal_id, source, title, body) "
+    query.prepare("INSERT INTO search_index_fts (internal_id, source, title, body) "
                   "VALUES (:id, :source, :title, :body);");
     query.bindValue(":id", QString::fromStdString(internalId));
     query.bindValue(":source", QString::fromStdString(source));
@@ -344,7 +402,7 @@ std::vector<core::SearchResult> DatabaseManager::searchFts(const std::string &qu
 
     QSqlQuery q(connectionForThread());
     q.prepare("SELECT internal_id, source, title, body FROM search_index_fts WHERE "
-              "search_index_fts MATCH :query LIMIT 50;");
+              "search_index_fts MATCH :query ORDER BY rank LIMIT 50;");
     q.bindValue(":query", sanitized);
 
     if (!q.exec()) {

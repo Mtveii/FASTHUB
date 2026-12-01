@@ -42,6 +42,7 @@ private slots:
     void migrationsAndSettings();
     void conversationCrudRoundTrip();
     void messageSaveLoadWithFtsIndexing();
+    void reindexingDoesNotDuplicateFtsHits();
     void ftsSanitizedQueryDoesNotError();
 
 private:
@@ -89,6 +90,15 @@ void DatabaseManagerTest::messageSaveLoadWithFtsIndexing() {
     // The message must be searchable through the FTS index.
     const auto hits = db.searchFts("hello");
     QVERIFY(!hits.empty());
+}
+
+void DatabaseManagerTest::reindexingDoesNotDuplicateFtsHits() {
+    auto &db = DatabaseManager::instance();
+    const std::string id = fasthub::core::IdUtils::makeInternalId("test", "reindex");
+    QVERIFY(db.indexDocument(id, "test", "Title", "uniqueword"));
+    QCOMPARE(db.searchFts("uniqueword").size(), size_t(1));
+    QVERIFY(db.indexDocument(id, "test", "Title", "uniqueword"));
+    QCOMPARE(db.searchFts("uniqueword").size(), size_t(1));
 }
 
 void DatabaseManagerTest::ftsSanitizedQueryDoesNotError() {

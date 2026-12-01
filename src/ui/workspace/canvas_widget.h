@@ -36,6 +36,10 @@ private:
     void setupUi();
     void updateWidgetPositions();
     void createCardWidget(const QString &text, int x, int y, int w, int h, const QString &colorId);
+    void pushUndo();
+    void undo();
+    void redo();
+    void rebuildScene();
 
     QString m_filePath;
     core::canvas::CanvasDocument m_document;
@@ -47,6 +51,8 @@ private:
     QWidget *m_bottomCenterToolbar = nullptr;
     QLabel *m_hintLabel = nullptr;
     QLabel *m_backlinksLabel = nullptr;
+    QVector<core::canvas::CanvasDocument> m_undoStack;
+    QVector<core::canvas::CanvasDocument> m_redoStack;
 };
 
 } // namespace fasthub::ui

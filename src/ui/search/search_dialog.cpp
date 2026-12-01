@@ -3,12 +3,16 @@
 #include <QVBoxLayout>
 #include <QListWidgetItem>
 #include <QLabel>
+#include <QKeyEvent>
+#include <QtConcurrent>
 
 namespace fasthub::ui {
 
 SearchDialog::SearchDialog(std::shared_ptr<core::ISearchProvider> searchProvider, QWidget *parent)
     : QDialog(parent), m_searchProvider(searchProvider) {
     setupUi();
+    connect(&m_searchWatcher, &QFutureWatcher<std::vector<core::SearchResult>>::finished, this,
+            &SearchDialog::showResults);
 }
 
 void SearchDialog::setupUi() {
@@ -33,6 +37,10 @@ void SearchDialog::setupUi() {
     m_searchLineEdit->setStyleSheet(
         "QLineEdit { font-size: 15px; padding: 8px; border-radius: 6px; background-color: "
         "palette(base); color: palette(text); border: 1px solid palette(mid); }");
+    // QLineEdit consumes Return/arrows unless the dialog filters them;
+    // the footer explicitly promises this navigation to the user.
+    m_searchLineEdit->installEventFilter(this);
+
     m_debounceTimer = new QTimer(this);
     m_debounceTimer->setSingleShot(true);
     m_debounceTimer->setInterval(250);
@@ -61,6 +69,44 @@ void SearchDialog::setupUi() {
     m_searchLineEdit->setFocus();
 }
 
+bool SearchDialog::eventFilter(QObject *obj, QEvent *event) {
+    if (obj == m_searchLineEdit && event->type() == QEvent::KeyPress) {
+        auto *key = static_cast<QKeyEvent *>(event);
+        const int count = m_resultsListWidget->count();
+        switch (key->key()) {
+        case Qt::Key_Down:
+            if (count > 0) {
+                m_resultsListWidget->setCurrentRow(qMin(m_resultsListWidget->currentRow() + 1,
+                                                        count - 1));
+                return true;
+            }
+            break;
+        case Qt::Key_Up:
+            if (count > 0) {
+                m_resultsListWidget->setCurrentRow(qMax(m_resultsListWidget->currentRow() - 1, 0));
+                return true;
+            }
+            break;
+        case Qt::Key_Return:
+        case Qt::Key_Enter:
+            if (count > 0) {
+                if (m_resultsListWidget->currentRow() < 0) {
+                    m_resultsListWidget->setCurrentRow(0);
+                }
+                accept();
+                return true;
+            }
+            break;
+        case Qt::Key_Escape:
+            reject();
+            return true;
+        default:
+            break;
+        }
+    }
+    return QDialog::eventFilter(obj, event);
+}
+
 void SearchDialog::onSearchTextChanged(const QString &text) {
     Q_UNUSED(text);
     m_debounceTimer->stop();
@@ -74,7 +120,21 @@ void SearchDialog::runSearch() {
         return;
     }
 
-    auto results = m_searchProvider->search(text.trimmed().toStdString());
+    const std::string query = text.trimmed().toStdString();
+    const auto provider = m_searchProvider;
+    // FTS query must not run on the UI thread; the watcher delivers the
+    // result back through the event loop.
+    m_searchWatcher.future().cancel();
+    m_searchWatcher.setFuture(
+        QtConcurrent::run([provider, query]() { return provider->search(query); }));
+}
+
+void SearchDialog::showResults() {
+    if (!m_resultsListWidget) {
+        return;
+    }
+    m_resultsListWidget->clear();
+    const auto results = m_searchWatcher.future().result();
     for (const auto &res : results) {
         QString itemText =
             QString("%1  [%2]")

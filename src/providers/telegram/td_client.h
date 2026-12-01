@@ -48,6 +48,7 @@ private:
     std::function<void(const QJsonObject &)> m_updateCallback;
     std::atomic_bool m_available{false};
     std::atomic_bool m_running{false};
+    std::atomic_bool m_closed{false}; ///< TDLib reported authorizationStateClosed
 
     void *m_lib = nullptr;
     int m_clientIdValue = 0;

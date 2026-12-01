@@ -8,7 +8,10 @@
 #include <QSplitter>
 #include <QTimer>
 #include <QHash>
+#include <QFutureWatcher>
+#include <memory>
 
+#include "core/i_search_provider.h"
 #include "workspace/local_file_provider.h"
 #include "workspace/top_bar.h"
 #include "workspace/icon_rail.h"
@@ -16,6 +19,8 @@
 
 class QTextEdit;
 class QTextBrowser;
+class QLineEdit;
+class QListWidget;
 class QStackedWidget;
 class QPushButton;
 class QAbstractFileIconProvider;
@@ -65,6 +70,8 @@ private:
     void handleAnchorClick(const QUrl &url, const QTextBrowser *source);
     void flushPendingSave(int index);
     void writeTabToFile(int index);
+    void runSidebarSearch();
+    void showSidebarSearchResults();
 
     NoteTab *currentNoteTab();
     NoteTab *findNoteByPath(const QString &path);
@@ -86,6 +93,11 @@ private:
     FileListToolbar *m_fileListToolbar = nullptr;
     QWidget *m_sidebarContainer = nullptr;
     QStackedWidget *m_sidebarPages = nullptr;
+    QLineEdit *m_sidebarSearchBox = nullptr;
+    QListWidget *m_sidebarSearchResults = nullptr;
+    QTimer m_sidebarSearchDebounce;
+    QFutureWatcher<std::vector<core::SearchResult>> m_sidebarSearchWatcher;
+    std::shared_ptr<core::ISearchProvider> m_sidebarSearchProvider;
 
 public:
     void createNewNote();

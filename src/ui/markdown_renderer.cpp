@@ -20,6 +20,15 @@ void processOutput(const MD_CHAR *data, MD_SIZE size, void *userdata) {
 /// @brief Color role of the active theme with fallbacks for tests/early UI.
 QString themeColor(const QString &role, const char *fallback) {
     static QHash<QString, QString> cache;
+    // A custom theme can be overwritten under the same id: drop cached
+    // colors whenever a theme (re)applied, not only when the id changes.
+    static const bool connected = []() {
+        QObject::connect(&ThemeManager::instance(), &ThemeManager::themeApplied,
+                         &ThemeManager::instance(),
+                         []() { cache.clear(); });
+        return true;
+    }();
+    Q_UNUSED(connected);
     const QString key = role + QStringLiteral("|") + ThemeManager::instance().currentThemeId();
     const auto it = cache.constFind(key);
     if (it != cache.constEnd()) {

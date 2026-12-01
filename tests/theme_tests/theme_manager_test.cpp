@@ -1,6 +1,7 @@
 #include <QtTest/QtTest>
 #include <QApplication>
 #include <QTemporaryDir>
+#include <QStandardPaths>
 
 #include "ui/theme_manager.h"
 
@@ -12,7 +13,7 @@ class ThemeManagerTest : public QObject {
 
 private slots:
     void initTestCase();
-    void exactly50BuiltinThemes();
+    void builtinAndBrandThemesExist();
     void darkAndLightVariantsExist();
     void applyKnownAndUnknownThemes();
     void customThemeRoundTrip();
@@ -23,13 +24,11 @@ private:
 
 void ThemeManagerTest::initTestCase() {
     QVERIFY(m_tempDir.isValid());
+    QStandardPaths::setTestModeEnabled(true); // redirects AppDataLocation on ALL platforms
     qputenv("XDG_DATA_HOME", m_tempDir.path().toUtf8());
-    // AppDataLocation on Windows points at %APPDATA%; ThemeManager only
-    // writes there during saveCustomTheme, which this test exercises with a
-    // unique id, so repeated runs are safe.
 }
 
-void ThemeManagerTest::exactly50BuiltinThemes() {
+void ThemeManagerTest::builtinAndBrandThemesExist() {
     auto &tm = ThemeManager::instance();
     tm.initialize();
     // 25 generated palettes x2 + FastHub brand pair = 52.

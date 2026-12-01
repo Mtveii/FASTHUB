@@ -310,6 +310,20 @@ bool ThemeManager::saveCustomTheme(const ThemeInfo &info) {
     return true;
 }
 
+bool ThemeManager::isCustomTheme(const QString &id) const {
+    for (qint64 i = 0; i < m_builtinCount && i < static_cast<qint64>(m_themes.size()); ++i) {
+        if (m_themes[i].id == id) {
+            return false;
+        }
+    }
+    for (const auto &theme : m_themes) {
+        if (theme.id == id) {
+            return true;
+        }
+    }
+    return false;
+}
+
 bool ThemeManager::removeCustomTheme(const QString &id) {
     for (qint64 i = 0; i < m_builtinCount && i < static_cast<qint64>(m_themes.size()); ++i) {
         if (m_themes[i].id == id) {

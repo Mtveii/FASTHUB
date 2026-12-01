@@ -35,11 +35,23 @@ bool LocalFileProvider::containsNormalized(const QString &candidate) const {
         return false; // No root configured -> everything is rejected.
     }
     const QString root = QDir::cleanPath(QString::fromStdString(m_rootPath));
-    if (candidate.compare(root, Qt::CaseInsensitive) == 0) {
+    // Lexical containment alone is defeated by a symlink/junction inside the
+    // vault. Resolve both sides; for a path not created yet (writeFile), use
+    // its canonical parent so an escaped parent is still rejected.
+    const QString canonicalRoot = QFileInfo(root).canonicalFilePath();
+    const QString effectiveRoot = canonicalRoot.isEmpty() ? root : canonicalRoot;
+    const QFileInfo info(candidate);
+    QString effective = info.canonicalFilePath();
+    if (effective.isEmpty()) {
+        const QString canonicalParent = QFileInfo(info.absolutePath()).canonicalFilePath();
+        effective = canonicalParent.isEmpty()
+                        ? candidate
+                        : canonicalParent + QLatin1Char('/') + info.fileName();
+    }
+    if (effective.compare(effectiveRoot, Qt::CaseInsensitive) == 0) {
         return true;
     }
-    const QString prefix = root + QLatin1Char('/');
-    return candidate.startsWith(prefix, Qt::CaseInsensitive);
+    return effective.startsWith(effectiveRoot + QLatin1Char('/'), Qt::CaseInsensitive);
 }
 
 bool LocalFileProvider::isInsideRoot(const std::string &path) const {

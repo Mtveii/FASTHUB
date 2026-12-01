@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QFuture>
 #include <QObject>
 #include <QTimer>
 #include <atomic>
@@ -40,6 +41,7 @@ private slots:
 
 private:
     std::shared_ptr<core::IChatProvider> m_provider;
+    QFuture<void> m_future; ///< Tracked so shutdown cannot outlive the worker
     QTimer m_timer;
     std::atomic_bool m_syncInProgress{false};
 };

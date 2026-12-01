@@ -44,6 +44,13 @@ void SetupDialog::setupUi() {
 
     QHBoxLayout *buttons = new QHBoxLayout();
     buttons->addStretch();
+    auto *skipButton = new QPushButton("Skip for now", this);
+    connect(skipButton, &QPushButton::clicked, this, [this]() {
+        m_skipped = true; // home folder becomes the default workspace
+        reject();
+    });
+    buttons->addWidget(skipButton);
+
     m_okButton = new QPushButton("Start using FastHub", this);
     m_okButton->setDefault(true);
     connect(m_okButton, &QPushButton::clicked, this, &SetupDialog::acceptIfNeeded);

@@ -8,6 +8,8 @@
 #include <QSettings>
 #include <QByteArray>
 
+#include "infrastructure/logger.h"
+
 namespace fasthub::infrastructure {
 
 SecureStorage::SecureStorage() = default;
@@ -37,6 +39,12 @@ bool SecureStorage::setSecret(const std::string &key, const std::string &value) 
 
     QSettings settings(getStoragePath(), QSettings::IniFormat);
     settings.setValue(QString::fromStdString(key), encrypted.toBase64());
+    settings.sync();
+    if (settings.status() != QSettings::NoError) {
+        infrastructure::Logger::instance().error(
+            "Storage", QStringLiteral("Failed to persist secret: ") + QString::fromStdString(key));
+        return false;
+    }
     return true;
 }
 
@@ -62,6 +70,10 @@ std::optional<std::string> SecureStorage::getSecret(const std::string &key) {
 
     DATA_BLOB outBlob;
     if (!CryptUnprotectData(&inBlob, nullptr, nullptr, nullptr, nullptr, 0, &outBlob)) {
+        infrastructure::Logger::instance().warn(
+            "Storage", QStringLiteral("Failed to decrypt secret '%1' (err %2)")
+                           .arg(QString::fromStdString(key))
+                           .arg(GetLastError()));
         return std::nullopt;
     }
 

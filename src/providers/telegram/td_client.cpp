@@ -33,8 +33,20 @@ TdClient::TdClient() {
 }
 
 TdClient::~TdClient() {
+    // TDLib requires an explicit close and authorizationStateClosed before
+    // its database is unloaded, otherwise the local cache can be corrupted.
+    if (isAvailable() && m_running.load()) {
+        send(QStringLiteral("{\"@type\":\"close\"}"));
+        for (int i = 0; i < 100 && !m_closed.load(); ++i) {
+            QThread::msleep(50); // bounded 5 s wait, never indefinite
+        }
+        if (!m_closed.load()) {
+            infrastructure::Logger::instance().warn(
+                "Telegram", "TDLib did not report authorizationStateClosed before shutdown.");
+        }
+    }
     m_running.store(false);
-    // The receive loop uses a 1s timeout, so the thread exits promptly.
+    // The receive loop uses a 2.5s timeout, so the thread exits promptly.
     if (m_receiveThread && m_receiveThread->joinable()) {
         m_receiveThread->join();
     }
@@ -81,6 +93,7 @@ void TdClient::start(std::function<void(const QJsonObject &)> updateCallback) {
     const int clientId = reinterpret_cast<td_create_client_id_fn *>(m_createClientId)();
     m_clientIdValue = clientId;
 
+    m_closed.store(false);
     m_running.store(true);
     m_receiveThread = std::make_unique<std::thread>([this]() { receiveLoop(); });
 }
@@ -110,6 +123,15 @@ void TdClient::receiveLoop() {
         }
 
         const QJsonObject update = QJsonDocument::fromJson(QByteArray(raw)).object();
+        if (update.value(QStringLiteral("@type")).toString() ==
+                QStringLiteral("updateAuthorizationState") &&
+            update.value(QStringLiteral("authorization_state"))
+                    .toObject()
+                    .value(QStringLiteral("@type"))
+                    .toString() == QStringLiteral("authorizationStateClosed")) {
+            m_closed.store(true);
+            break;
+        }
         if (m_updateCallback) {
             try {
                 m_updateCallback(update);

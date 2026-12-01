@@ -19,10 +19,14 @@
 #include <QProcess>
 #include <QInputDialog>
 #include <QTableWidget>
+#include <QListWidget>
+#include <QListWidgetItem>
 #include <QDirIterator>
+#include <QDate>
 #include <QtConcurrent>
 #include <QFutureWatcher>
 #include "core/canvas/canvas_document.h"
+#include "search/search_provider.h"
 
 #include "workspace/local_file_provider.h"
 #include "workspace/file_locator.h"
@@ -153,6 +157,10 @@ WorkspaceWidget::WorkspaceWidget(QWidget *parent) : QWidget(parent) {
             refreshPreview(it.value());
         }
     });
+    // Connect ONCE here: Qt::UniqueConnection does not dedupe lambdas, so
+    // connecting in openWorkspacePath() stacked a new handler per switch.
+    connect(&InterfaceSettings::instance(), &InterfaceSettings::treePanelWidthChanged, this,
+            [this](int px) { m_splitter->setSizes({px, 900}); });
 }
 
 WorkspaceWidget::~WorkspaceWidget() {
@@ -296,12 +304,12 @@ void WorkspaceWidget::setupUi() {
     searchLayout->setContentsMargins(12, 12, 12, 12);
     searchLayout->setSpacing(8);
 
-    QLineEdit *searchBox = new QLineEdit(searchPage);
-    searchBox->setPlaceholderText("Введите поисковый запрос...");
-    searchBox->setStyleSheet(
+    m_sidebarSearchBox = new QLineEdit(searchPage);
+    m_sidebarSearchBox->setPlaceholderText("Введите поисковый запрос...");
+    m_sidebarSearchBox->setStyleSheet(
         "QLineEdit { background: palette(base); border: 1px solid palette(mid); border-radius: "
         "6px; padding: 6px 12px; color: palette(text); }");
-    searchLayout->addWidget(searchBox);
+    searchLayout->addWidget(m_sidebarSearchBox);
 
     QLabel *searchHintsHeader = new QLabel("Настройки поиска", searchPage);
     searchHintsHeader->setStyleSheet("font-weight: bold; color: palette(text); margin-top: 8px;");
@@ -319,7 +327,29 @@ void WorkspaceWidget::setupUi() {
     searchHintsList->addItem("section: ключевые слова под одним заголовком");
     searchHintsList->addItem("[property] совпадение со свойством");
     searchLayout->addWidget(searchHintsList);
-    searchLayout->addStretch();
+
+    m_sidebarSearchResults = new QListWidget(searchPage);
+    m_sidebarSearchResults->setStyleSheet(
+        "QListWidget { background: palette(base); border: 1px solid palette(mid); "
+        "border-radius: 6px; color: palette(text); }");
+    searchLayout->addWidget(m_sidebarSearchResults, 1);
+
+    m_sidebarSearchDebounce.setSingleShot(true);
+    m_sidebarSearchDebounce.setInterval(250);
+    connect(m_sidebarSearchBox, &QLineEdit::textChanged, this, [this]() {
+        m_sidebarSearchDebounce.stop();
+        m_sidebarSearchDebounce.start();
+    });
+    connect(&m_sidebarSearchDebounce, &QTimer::timeout, this, &WorkspaceWidget::runSidebarSearch);
+    connect(&m_sidebarSearchWatcher, &QFutureWatcher<std::vector<core::SearchResult>>::finished,
+            this, &WorkspaceWidget::showSidebarSearchResults);
+    connect(m_sidebarSearchResults, &QListWidget::itemDoubleClicked, this,
+            [this](QListWidgetItem *item) {
+                const QString path = item->data(Qt::UserRole).toString();
+                if (!path.isEmpty()) {
+                    openFileAtPath(path, true);
+                }
+            });
     m_sidebarPages->addWidget(searchPage);
 
     // Page 2: Bookmarks (matching screenshot 134043.png)
@@ -464,6 +494,22 @@ void WorkspaceWidget::setupUi() {
         dlg.exec();
     });
 
+    connect(m_fileListToolbar, &FileListToolbar::sortRequested, this, [this](const QString &mode) {
+        if (!m_fileModel) {
+            return;
+        }
+        int column = QFileSystemModel::Name;
+        Qt::SortOrder order = Qt::AscendingOrder;
+        if (mode == QStringLiteral("date")) {
+            column = QFileSystemModel::LastModified;
+            order = Qt::DescendingOrder;
+        } else if (mode == QStringLiteral("size")) {
+            column = QFileSystemModel::Size;
+            order = Qt::DescendingOrder;
+        }
+        m_fileModel->sort(column, order);
+    });
+
     connect(m_fileListToolbar, &FileListToolbar::graphRequested, this,
             [this]() { toggleGraphView(); });
 
@@ -471,9 +517,11 @@ void WorkspaceWidget::setupUi() {
             [this]() { createNewCanvas(); });
 
     connect(m_fileListToolbar, &FileListToolbar::dailyNoteRequested, this, [this]() {
-        QString dateNote = m_currentWorkspacePath.isEmpty()
-                               ? "2026-08-29.md"
-                               : m_currentWorkspacePath + "/2026-08-29.md";
+        const QString fileName = QDate::currentDate().toString(QStringLiteral("yyyy-MM-dd")) +
+                                 QStringLiteral(".md");
+        const QString dateNote = m_currentWorkspacePath.isEmpty()
+                                     ? fileName
+                                     : m_currentWorkspacePath + "/" + fileName;
         openFileAtPath(dateNote, true);
     });
 
@@ -658,9 +706,43 @@ void WorkspaceWidget::openWorkspacePath(const QString &path) {
 
     // Apply saved panel width (owner-requested editable UI).
     m_splitter->setSizes({InterfaceSettings::instance().treePanelWidth(), 900});
-    connect(
-        &InterfaceSettings::instance(), &InterfaceSettings::treePanelWidthChanged, this,
-        [this](int px) { m_splitter->setSizes({px, 900}); }, Qt::UniqueConnection);
+}
+
+void WorkspaceWidget::runSidebarSearch() {
+    if (!m_sidebarSearchProvider) {
+        m_sidebarSearchProvider = std::make_shared<search::SearchProvider>();
+    }
+    const QString text = m_sidebarSearchBox->text().trimmed();
+    if (text.isEmpty()) {
+        m_sidebarSearchResults->clear();
+        return;
+    }
+    const std::string query = text.toStdString();
+    const auto provider = m_sidebarSearchProvider;
+    // SQLite FTS runs off the UI thread; cancel the previous query before
+    // replacing it so a slow stale answer cannot overwrite fresh results.
+    m_sidebarSearchWatcher.future().cancel();
+    m_sidebarSearchWatcher.setFuture(
+        QtConcurrent::run([provider, query]() { return provider->search(query); }));
+}
+
+void WorkspaceWidget::showSidebarSearchResults() {
+    if (!m_sidebarSearchResults) {
+        return;
+    }
+    m_sidebarSearchResults->clear();
+    const auto results = m_sidebarSearchWatcher.future().result();
+    for (const auto &result : results) {
+        const QString id = QString::fromStdString(result.internalId);
+        auto *item = new QListWidgetItem(
+            QStringLiteral("%1  [%2]")
+                .arg(QString::fromStdString(result.title), QString::fromStdString(result.source)),
+            m_sidebarSearchResults);
+        // Only indexed workspace files can be opened directly.
+        item->setData(Qt::UserRole, QFileInfo::exists(QString::fromStdString(id))
+                                         ? QString::fromStdString(id)
+                                         : QString());
+    }
 }
 
 void WorkspaceWidget::onOpenFolderClicked() {

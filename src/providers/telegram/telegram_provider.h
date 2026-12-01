@@ -53,10 +53,12 @@ private slots:
 
 private:
     void handleAuthState(const QString &authState, const QJsonObject &update);
+    void markMessageDelivered(qlonglong chatId, const QString &text);
 
     core::ProviderStatus m_status = core::ProviderStatus::Available;
     std::unique_ptr<TdClient> m_tdClient;
     bool m_parametersSet = false;
+    bool m_authorized = false; ///< True after authorizationStateReady
 };
 
 } // namespace fasthub::providers::telegram

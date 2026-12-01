@@ -13,7 +13,17 @@ SyncService::SyncService(std::shared_ptr<core::IChatProvider> provider, QObject 
     connect(&m_timer, &QTimer::timeout, this, &SyncService::performSync);
 }
 
-SyncService::~SyncService() { stopSync(); }
+SyncService::~SyncService() {
+    stopSync();
+    // Disconnect watchers first: their finished() lambda captures `this`,
+    // which is already invalid while the destructor body runs.
+    const auto watchers = findChildren<QFutureWatcher<void> *>();
+    for (auto *watcher : watchers) {
+        watcher->disconnect();
+    }
+    m_future.cancel();
+    m_future.waitForFinished();
+}
 
 void SyncService::startSync(int intervalMs) {
     m_timer.start(intervalMs);
@@ -51,7 +61,7 @@ void SyncService::performSync() {
         emit syncCompleted();
     });
 
-    watcher->setFuture(QtConcurrent::run([provider, database]() {
+    m_future = QtConcurrent::run([provider, database]() {
         try {
             auto convs = provider->getConversations();
             database->saveConversations(convs);
@@ -62,7 +72,8 @@ void SyncService::performSync() {
             infrastructure::Logger::instance().error(
                 "Sync", "Background sync failed with unknown exception.");
         }
-    }));
+    });
+    watcher->setFuture(m_future);
 }
 
 } // namespace fasthub::sync
