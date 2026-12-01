@@ -64,8 +64,7 @@ void FileLocatorTest::fallsBackToBaseNameAndMd() {
 
 void FileLocatorTest::mdLinkResolvesOtherExtension() {
     // [[plain.md]] must still resolve to plain.txt by base name.
-    QCOMPARE(FileLocator::findFileByName(m_root.path(), "plain.md"),
-             m_root.filePath("plain.txt"));
+    QCOMPARE(FileLocator::findFileByName(m_root.path(), "plain.md"), m_root.filePath("plain.txt"));
 }
 
 void FileLocatorTest::rejectsPathsAndMissingRoots() {
@@ -73,7 +72,7 @@ void FileLocatorTest::rejectsPathsAndMissingRoots() {
     QVERIFY(FileLocator::findFileByName(m_root.path(), "../outside").isEmpty());
     QVERIFY(FileLocator::findFileByName(m_root.path(), "sub/dir.md").isEmpty());
     QVERIFY(FileLocator::findFileByName("", "x.md").isEmpty());
-    QVERIFY(FileLocator::findFileByName("Z:/missing/root", "x.md").isEmpty());
+    QVERIFY(FileLocator::findFileByName(m_root.filePath("missing-root"), "x.md").isEmpty());
 }
 
 void FileLocatorTest::createIfMissingCreatesMd() {

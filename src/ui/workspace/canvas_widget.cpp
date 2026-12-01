@@ -241,8 +241,9 @@ void CanvasWidget::setupUi() {
         // Add card (2nd): centre of the current viewport.
         if (btns.size() >= 2) {
             connect(btns[1], &QToolButton::clicked, this, [this]() {
-                const QPointF centre = m_view ? m_view->mapToScene(m_view->viewport()->rect().center())
-                                              : QPointF(0, 0);
+                const QPointF centre = m_view
+                                           ? m_view->mapToScene(m_view->viewport()->rect().center())
+                                           : QPointF(0, 0);
                 createCardWidget(QStringLiteral("Новая текстовая карточка."), int(centre.x()) - 90,
                                  int(centre.y()) - 45, 180, 90, QStringLiteral("1"));
             });

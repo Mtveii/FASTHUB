@@ -3,7 +3,20 @@
 #include <QRect>
 #include <QString>
 
+#if defined(Q_OS_WIN)
 #include <windows.h>
+#else
+/// Minimal Win32-compatible value types so the pure overlay math stays
+/// unit-testable on Linux/macOS where no HWND capture exists.
+struct POINT {
+    long x = 0;
+    long y = 0;
+};
+struct SIZE {
+    long cx = 0;
+    long cy = 0;
+};
+#endif
 
 class QWidget;
 
@@ -53,10 +66,12 @@ public:
 
     void resetCache();
 
+#if defined(Q_OS_WIN)
     /// @brief Measures the main window and moves/regions @p ayu if needed.
     /// @param mainWindow top-level FastHub window (owner of the tab).
     /// @param container  widget whose bounds define the overlay area.
     ApplyResult apply(HWND ayuHwnd, QWidget *mainWindow, QWidget *container);
+#endif
 
 private:
     bool m_lastValid = false;

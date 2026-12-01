@@ -24,13 +24,23 @@ public:
     /// @brief Navigates back to the home URL.
     void goHome();
 
+    /// @brief Last device counts seen by any web client ("audioinput=N,...").
+    static QString lastMediaDeviceSummary();
+
 private slots:
     void onUrlChanged(const QUrl &url);
 
 private:
+    /// @brief Ask for mic permission once so enumerateDevices() sees real devices.
+    void ensureMediaAccess();
+    /// @brief Logs device COUNTS only (never names) for support diagnostics.
+    void logMediaDeviceState();
+
     QString m_name;
     QString m_homeUrl;
     QWebEngineView *m_view = nullptr;
+    bool m_mediaAccessRequested = false;
+    static QString s_lastMediaSummary;
 };
 
 } // namespace fasthub::ui

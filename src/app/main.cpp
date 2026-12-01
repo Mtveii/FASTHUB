@@ -1,4 +1,5 @@
 #include <QApplication>
+#include <QByteArray>
 #include <QStandardPaths>
 #include <QDir>
 
@@ -47,6 +48,19 @@ QString resolveWorkspacePath() {
 } // namespace
 
 int main(int argc, char *argv[]) {
+    // Chromium flags are read ONCE when WebEngine starts, so they must be set
+    // before QApplication. Keep any flags supplied by the user/package.
+    const QByteArray userFlags = qgetenv("QTWEBENGINE_CHROMIUM_FLAGS");
+    QByteArray chromiumFlags =
+        "--no-sandbox --disable-background-networking --disable-sync --disable-extensions "
+        "--no-first-run --disable-default-apps --disable-domain-reliability "
+        "--metrics-recording-only --disable-breakpad";
+    if (!userFlags.isEmpty()) {
+        chromiumFlags += ' ';
+        chromiumFlags += userFlags;
+    }
+    qputenv("QTWEBENGINE_CHROMIUM_FLAGS", chromiumFlags);
+
     QApplication app(argc, argv);
     app.setApplicationName("FastHub");
     app.setOrganizationName("FastHubTeam");

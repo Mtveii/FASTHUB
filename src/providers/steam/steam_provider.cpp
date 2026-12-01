@@ -127,7 +127,8 @@ void SteamProvider::fetchFriendsList() {
 
     handleReply(m_http.get(QNetworkRequest(url)), [this](const QJsonDocument &doc) {
         const QStringList ids = SteamPresenceCodec::parseFriendIds(doc);
-        const QJsonObject friendsList = doc.object().value(QStringLiteral("friendslist")).toObject();
+        const QJsonObject friendsList =
+            doc.object().value(QStringLiteral("friendslist")).toObject();
         if (ids.isEmpty() && !friendsList.contains(QStringLiteral("friends"))) {
             // An error page or a truncated response must never be reported
             // to the user as "no friends on list".

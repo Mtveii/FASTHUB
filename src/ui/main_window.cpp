@@ -5,15 +5,25 @@
 #include "plugins/plugins_widget.h"
 #include "developer/developer_dialog.h"
 #include "web_embed_widget.h"
+#if defined(Q_OS_WIN)
 #include "telegram/ayugram_embed_widget.h"
 #include "obsidian/obsidian_embed_widget.h"
+#endif
 #include "icon_util.h"
 #include "interface_settings.h"
 #include "context_broker.h"
+#include "backup_dialog.h"
+#include "command_palette_dialog.h"
+#include "diagnostics_widget.h"
+#include "shortcut_editor_dialog.h"
+#include "theme_editor_dialog.h"
+#include "notifications/notification_center.h"
 #include "animation_util.h"
 #include "style_tokens.h"
 
+#include <QApplication>
 #include <QLabel>
+#include <QMenu>
 #include <QShortcut>
 #include <QKeySequence>
 #include <QGraphicsOpacityEffect>
@@ -61,23 +71,78 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
 
     setupUi();
 
-    // Shortcuts
-    QShortcut *searchShortcut = new QShortcut(QKeySequence("Ctrl+K"), this);
-    connect(searchShortcut, &QShortcut::activated, this, &MainWindow::openGlobalSearch);
+    rebuildShortcuts();
+    connect(&InterfaceSettings::instance(), &InterfaceSettings::shortcutsChanged, this,
+            &MainWindow::rebuildShortcuts);
+    setupTray();
 
-    QShortcut *devShortcut = new QShortcut(QKeySequence("F12"), this);
-    connect(devShortcut, &QShortcut::activated, this, &MainWindow::openDeveloperMode);
+    auto &center = notifications::NotificationCenter::instance();
+    connect(&center, &notifications::NotificationCenter::notificationPosted, this,
+            [this](const QString &title, const QString &message) {
+                if (m_tray && m_tray->isVisible()) {
+                    m_tray->showMessage(title, message, QSystemTrayIcon::Information, 5000);
+                }
+            });
+    connect(m_steamProvider.get(), &providers::steam::SteamProvider::presenceUpdated, this,
+            [&center](const QString &status) {
+                if (status.startsWith(QStringLiteral("degraded"), Qt::CaseInsensitive)) {
+                    center.notify(QStringLiteral("Steam"), QStringLiteral("Steam unavailable"),
+                                  status);
+                }
+            });
+    connect(m_telegramProvider.get(), &providers::telegram::TelegramProvider::qrLoginStateChanged,
+            this, [&center](const QString &state, const QString &, const QString &details) {
+                if (state == QStringLiteral("ready") || state == QStringLiteral("error") ||
+                    state == QStringLiteral("unavailable")) {
+                    center.notify(QStringLiteral("Telegram"), QStringLiteral("Telegram login"),
+                                  details.isEmpty() ? state : details);
+                }
+            });
+}
 
-    // Ctrl+1..6: direct tab navigation (design TODO "Горячие клавиши").
+void MainWindow::rebuildShortcuts() {
+    for (auto *shortcut : m_shortcuts) {
+        delete shortcut;
+    }
+    m_shortcuts.clear();
+
+    auto &settings = InterfaceSettings::instance();
+    auto add = [this](const QString &action, const auto &slot) {
+        auto *shortcut = new QShortcut(InterfaceSettings::instance().shortcut(action), this);
+        connect(shortcut, &QShortcut::activated, this, slot);
+        m_shortcuts.append(shortcut);
+    };
+    add(QStringLiteral("search"), &MainWindow::openGlobalSearch);
+    add(QStringLiteral("commandPalette"), &MainWindow::openCommandPalette);
+    add(QStringLiteral("developer"), &MainWindow::openDeveloperMode);
     for (int i = 0; i < 6; ++i) {
-        QShortcut *nav = new QShortcut(QKeySequence(QString("Ctrl+%1").arg(i + 1)), this);
+        auto *shortcut = new QShortcut(settings.shortcut(QStringLiteral("tab%1").arg(i + 1)), this);
         const int target = i;
-        connect(nav, &QShortcut::activated, this, [this, target]() {
+        connect(shortcut, &QShortcut::activated, this, [this, target]() {
             if (target < m_topTabs->count()) {
                 m_topTabs->setCurrentIndex(target);
             }
         });
+        m_shortcuts.append(shortcut);
     }
+}
+
+void MainWindow::setupTray() {
+    if (!QSystemTrayIcon::isSystemTrayAvailable()) {
+        return;
+    }
+    m_tray = new QSystemTrayIcon(IconUtil::logoIcon(), this);
+    auto *menu = new QMenu(this);
+    menu->addAction(QStringLiteral("Show FastHub"), this, [this]() {
+        showNormal();
+        raise();
+    });
+    menu->addAction(QStringLiteral("Global search"), this, &MainWindow::openGlobalSearch);
+    menu->addAction(QStringLiteral("Diagnostics"), this, &MainWindow::openDiagnostics);
+    menu->addSeparator();
+    menu->addAction(QStringLiteral("Quit"), qApp, &QCoreApplication::quit);
+    m_tray->setContextMenu(menu);
+    m_tray->show();
 }
 
 QIcon MainWindow::providerIcon(const QString &resource, const QColor &color) const {
@@ -99,21 +164,38 @@ void MainWindow::setupUi() {
     m_topTabs->addTab(m_workspaceWidget, providerIcon(kTabs[0].iconResource, kTabs[0].accent),
                       kTabs[0].title);
 
+#if defined(Q_OS_WIN)
     // Telegram: the full AyuGram desktop client embedded into the tab
     // (separate process + HWND capture = mere aggregation; GPL stays with
     // AyuGram). Official web client is the in-tab fallback.
     m_topTabs->addTab(new AyuGramEmbedWidget(this),
                       providerIcon(kTabs[1].iconResource, kTabs[1].accent), kTabs[1].title);
+#else
+    // No HWND capture outside Windows: use the official web client instead.
+    m_topTabs->addTab(new WebEmbedWidget(QStringLiteral("telegram-web"),
+                                         QStringLiteral("https://web.telegram.org/a/"), this),
+                      providerIcon(kTabs[1].iconResource, kTabs[1].accent), kTabs[1].title);
+#endif
 
     // Discord: embedded official web app. Login once - session persists.
     m_topTabs->addTab(new WebEmbedWidget(QStringLiteral("discord"),
                                          QStringLiteral("https://discord.com/app"), this),
                       providerIcon(kTabs[2].iconResource, kTabs[2].accent), kTabs[2].title);
 
+#if defined(Q_OS_WIN)
     // Obsidian: native desktop client embedded (separate process + HWND capture).
     m_topTabs->addTab(new ObsidianEmbedWidget(this),
                       providerIcon(kTabs[0].iconResource, kTabs[0].accent),
                       QStringLiteral("Obsidian"));
+#else
+    auto *obsidianPlaceholder =
+        new QLabel(QStringLiteral("Obsidian window embedding requires Windows.\n"
+                                  "Your vault files remain available in the Workspace tab."),
+                   this);
+    obsidianPlaceholder->setAlignment(Qt::AlignCenter);
+    m_topTabs->addTab(obsidianPlaceholder, providerIcon(kTabs[0].iconResource, kTabs[0].accent),
+                      QStringLiteral("Obsidian"));
+#endif
 
     // Steam: embedded web chat (friends + chat after one login).
     m_topTabs->addTab(new WebEmbedWidget(QStringLiteral("steam"),
@@ -154,7 +236,8 @@ void MainWindow::setupUi() {
                             i < static_cast<int>(sizeof(tabIconIndex) / sizeof(tabIconIndex[0]));
                  ++i) {
                 const TabEntry &entry = kTabs[tabIconIndex[i]];
-                m_topTabs->setTabIcon(i, IconUtil::tintedIcon(entry.iconResource, entry.accent, px));
+                m_topTabs->setTabIcon(i,
+                                      IconUtil::tintedIcon(entry.iconResource, entry.accent, px));
             }
         },
         Qt::UniqueConnection);
@@ -175,6 +258,54 @@ void MainWindow::openGlobalSearch() {
 
 void MainWindow::openDeveloperMode() {
     DeveloperDialog dialog(this);
+    dialog.exec();
+}
+
+void MainWindow::openCommandPalette() {
+    QVector<CommandAction> actions;
+    for (int i = 0; i < m_topTabs->count(); ++i) {
+        const int index = i;
+        actions.append({QStringLiteral("Open ") + m_topTabs->tabText(i),
+                        QStringLiteral("Switch to this tab"),
+                        [this, index]() { m_topTabs->setCurrentIndex(index); }});
+    }
+    actions.append({QStringLiteral("Global search"), QStringLiteral("Ctrl+K style quick switcher"),
+                    [this]() { openGlobalSearch(); }});
+    actions.append({QStringLiteral("Diagnostics"), QStringLiteral("Health and provider statuses"),
+                    [this]() { openDiagnostics(); }});
+    actions.append({QStringLiteral("Theme editor"), QStringLiteral("Create a custom palette"),
+                    [this]() { openThemeEditor(); }});
+    actions.append({QStringLiteral("Keyboard shortcuts"), QStringLiteral("Edit global hotkeys"),
+                    [this]() { openShortcutEditor(); }});
+    actions.append({QStringLiteral("Backup & Restore"),
+                    QStringLiteral("Vault backup with checksums"), [this]() { openBackup(); }});
+    actions.append({QStringLiteral("Developer mode"), QStringLiteral("Internal tools"),
+                    [this]() { openDeveloperMode(); }});
+
+    CommandPaletteDialog dialog(actions, this);
+    dialog.exec();
+}
+
+void MainWindow::openDiagnostics() {
+    DiagnosticsWidget widget(
+        m_telegramProvider, m_steamProvider, m_discordProvider, m_syncService.get(),
+        m_workspaceWidget ? m_workspaceWidget->workspacePath() : QString(), this);
+    widget.setWindowModality(Qt::WindowModal);
+    widget.exec();
+}
+
+void MainWindow::openThemeEditor() {
+    ThemeEditorDialog dialog(this);
+    dialog.exec();
+}
+
+void MainWindow::openShortcutEditor() {
+    ShortcutEditorDialog dialog(this);
+    dialog.exec();
+}
+
+void MainWindow::openBackup() {
+    BackupDialog dialog(m_workspaceWidget ? m_workspaceWidget->workspacePath() : QString(), this);
     dialog.exec();
 }
 

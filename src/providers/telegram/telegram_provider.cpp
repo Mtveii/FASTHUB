@@ -127,7 +127,8 @@ bool TelegramProvider::sendMessage(const std::string &conversationId, const std:
                               {QStringLiteral("input_message_content"), content},
                               {QStringLiteral("@extra"), QString::fromStdString(msg.internalId)}};
     m_tdClient->send(QString::fromUtf8(QJsonDocument(request).toJson(QJsonDocument::Compact)));
-    infrastructure::Logger::instance().info("Telegram", "Message queued in TDLib and cached locally.");
+    infrastructure::Logger::instance().info("Telegram",
+                                            "Message queued in TDLib and cached locally.");
     return true;
 }
 

@@ -43,17 +43,9 @@ add_library(ui STATIC
     telegram/telegram_widget.h
     telegram/telegram_qr_login_dialog.cpp
     telegram/telegram_qr_login_dialog.h
-    telegram/ayugram_embed_widget.cpp
-    telegram/ayugram_embed_widget.h
-    obsidian/obsidian_embed_widget.cpp
-    obsidian/obsidian_embed_widget.h
     telegram/embed_types.h
     telegram/ayu_geometry_sync.cpp
     telegram/ayu_geometry_sync.h
-    telegram/ayu_window_tracker.cpp
-    telegram/ayu_window_tracker.h
-    telegram/ayu_process_launcher.cpp
-    telegram/ayu_process_launcher.h
     search/search_dialog.cpp
     search/search_dialog.h
     ai/ai_widget.cpp
@@ -70,13 +62,41 @@ add_library(ui STATIC
     plugins/plugins_widget.h
     developer/developer_dialog.cpp
     developer/developer_dialog.h
+    diagnostics_widget.cpp
+    diagnostics_widget.h
+    command_palette_dialog.cpp
+    command_palette_dialog.h
+    shortcut_editor_dialog.cpp
+    shortcut_editor_dialog.h
+    theme_editor_dialog.cpp
+    theme_editor_dialog.h
+    backup_dialog.cpp
+    backup_dialog.h
 )
+
+# HWND capture is Win32-only; on Unix those tabs use the official web client.
+if(WIN32)
+    target_sources(ui PRIVATE
+        telegram/ayugram_embed_widget.cpp
+        telegram/ayugram_embed_widget.h
+        obsidian/obsidian_embed_widget.cpp
+        obsidian/obsidian_embed_widget.h
+        telegram/ayu_window_tracker.cpp
+        telegram/ayu_window_tracker.h
+        telegram/ayu_process_launcher.cpp
+        telegram/ayu_process_launcher.h
+    )
+endif()
+
 target_include_directories(ui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(ui PRIVATE
     Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Svg Qt6::WebEngineWidgets Qt6::Concurrent
     core workspace database infrastructure
     telegram_provider sync search ai_provider steam_provider discord_provider plugins
     qrcodegen md4c
-    dwmapi
+    notifications
 )
+if(WIN32)
+    target_link_libraries(ui PRIVATE dwmapi)
+endif()
 

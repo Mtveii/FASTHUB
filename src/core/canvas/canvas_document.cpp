@@ -142,13 +142,35 @@ QString CanvasDocument::resolveFilePath(const QString &canvasFilePath,
                                         const QString &nodeFilePath) {
     if (nodeFilePath.isEmpty())
         return {};
-    if (QDir::isAbsolutePath(nodeFilePath))
+
+    // QDir::isAbsolutePath() is platform-specific: "C:/..." is relative on
+    // Linux. Canvas files are portable, so accept drive/UNC paths everywhere.
+    const auto absoluteLike = [](const QString &path) {
+        return QDir::isAbsolutePath(path) ||
+               (path.size() >= 3 && path.at(1) == QLatin1Char(':') &&
+                (path.at(2) == QLatin1Char('/') || path.at(2) == QLatin1Char('\\'))) ||
+               path.startsWith(QStringLiteral("//")) || path.startsWith(QStringLiteral("\\\\"));
+    };
+
+    if (absoluteLike(nodeFilePath))
         return QDir::cleanPath(nodeFilePath);
-    // Handle both / and \ separators
+
+    // Handle both / and \ separators.
     QString normalized = nodeFilePath;
     normalized.replace('\\', '/');
-    QDir base = QFileInfo(canvasFilePath).absoluteDir();
-    return QDir::cleanPath(base.filePath(normalized));
+
+    // For a Windows-style canvas path on Unix, QFileInfo::absoluteDir() would
+    // wrongly prefix the build directory. Strip the file name manually.
+    QString canvasDir;
+    if (absoluteLike(canvasFilePath)) {
+        const int slash = canvasFilePath.lastIndexOf(QLatin1Char('/'));
+        const int backslash = canvasFilePath.lastIndexOf(QLatin1Char('\\'));
+        const int cut = qMax(slash, backslash);
+        canvasDir = cut >= 0 ? canvasFilePath.left(cut) : QString();
+    } else {
+        canvasDir = QFileInfo(canvasFilePath).absoluteDir().path();
+    }
+    return QDir::cleanPath(QDir(canvasDir).filePath(normalized));
 }
 
 QByteArray CanvasDocument::toJson() const {

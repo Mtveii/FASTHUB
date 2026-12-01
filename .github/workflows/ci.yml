@@ -210,6 +210,43 @@ jobs:
           path: build/${{ matrix.build_type }}/Testing/Temporary/LastTest.log
           if-no-files-found: ignore
 
+  build-and-test-linux:
+    name: Build & Test (Linux, Qt 6.9)
+    runs-on: ubuntu-latest
+    container: ubuntu:25.10
+    timeout-minutes: 60
+    needs: [format-and-style]
+    env:
+      QTWEBENGINE_CHROMIUM_FLAGS: '--no-sandbox --disable-gpu'
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Install Build Dependencies
+        run: |
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+            git ca-certificates cmake ninja-build g++ \
+            qt6-base-dev qt6-webengine-dev qt6-svg-dev libqt6sql6-sqlite \
+            libgl1 libegl1 libxkbcommon0 libdbus-1-3
+
+      - name: Configure
+        run: cmake -S . -B build-linux -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
+
+      - name: Build
+        run: cmake --build build-linux --parallel ${{ env.CMAKE_BUILD_PARALLEL_LEVEL }}
+
+      - name: Test
+        run: ctest --test-dir build-linux --output-on-failure
+
+      - name: Upload Failure Logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-logs-linux
+          path: build-linux/Testing/Temporary/LastTest.log
+          if-no-files-found: ignore
+
   package-release:
     name: Package Portable Release (x64)
     runs-on: windows-latest
@@ -351,7 +388,7 @@ jobs:
   ci-summary:
     name: CI Pipeline Summary
     runs-on: ubuntu-latest
-    needs: [format-and-style, security-audit, build-and-test, package-release, arm64-cross-build]
+    needs: [format-and-style, security-audit, build-and-test, build-and-test-linux, package-release, arm64-cross-build]
     if: always()
     steps:
       - name: Render Overall Workflow Status
@@ -363,6 +400,7 @@ jobs:
             echo "| Code Style (clang-format) | ${{ needs.format-and-style.result == 'success' && ':white_check_mark: Passed' || ':warning: Warning' }} |"
             echo "| Security & Secret Audit | ${{ needs.security-audit.result == 'success' && ':white_check_mark: Passed' || ':warning: Warning' }} |"
             echo "| Build & Unit Tests (x64) | ${{ needs.build-and-test.result == 'success' && ':white_check_mark: Passed' || ':x: Failed' }} |"
+            echo "| Build & Unit Tests (Linux) | ${{ needs.build-and-test-linux.result == 'success' && ':white_check_mark: Passed' || ':x: Failed' }} |"
             echo "| Package Release Artifacts | ${{ needs.package-release.result == 'success' && ':white_check_mark: Passed' || ':x: Failed' }} |"
             echo "| ARM64 Cross-Compilation | ${{ needs.arm64-cross-build.result == 'success' && ':white_check_mark: Passed' || ':warning: Non-blocking' }} |"
           } >> "$GITHUB_STEP_SUMMARY"

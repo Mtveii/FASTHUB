@@ -52,6 +52,9 @@ public:
     ///        (used by first-run onboarding / saved settings).
     void openWorkspacePath(const QString &path);
 
+    /// @brief Current vault root (empty until onboarding/setting applied).
+    QString workspacePath() const { return m_currentWorkspacePath; }
+
 private slots:
     void onOpenFolderClicked();
     void onFileDoubleClicked(const QModelIndex &index);

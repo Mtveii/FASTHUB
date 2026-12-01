@@ -18,31 +18,14 @@
 
 namespace fasthub::ui {
 
-/// @brief Telegram tab = the real FastHub_Telegram desktop client, embedded.
+/// @brief Obsidian tab = the user's real Obsidian desktop window, embedded.
 ///
-/// Integration model (owner-approved 2025-08-25):
-/// - FastHub_Telegram runs as a SEPARATE process; its top-level window is captured
-///   (HWND) and kept positioned precisely over this tab (overlay scheme).
-///   HWND reparenting (SetParent/WS_CHILD) was tried and rejected: FastHub_Telegram's
-///   Qt keeps resetting its window style, the window drops out of
-///   hit-testing and never receives mouse input.
-/// - This class is ONLY a coordinator (state machine + wiring): process
-///   lifecycle lives in ayu::ProcessLauncher, window discovery in
-///   ayu::WindowTracker, geometry in ayu::GeometrySync. The visibility
-///   decision itself is the pure function ayu::shouldShowEmbed().
-/// - The window is grabbed only AFTER FastHub_Telegram finished initializing (real
-///   window title); grabbing during startup corrupts its UI and kills all
-///   input.
-/// - FastHub_Telegram's own drawn title strip is cut off with SetWindowRgn so the
-///   client area fits the tab edge-to-edge.
-/// - Separate-process embedding is "mere aggregation": GPL-3.0 covers
-///   FastHub_Telegram itself; FastHub's licensing is unaffected.
-/// - If FastHub_Telegram closes or crashes, an overlay offers relaunch; the official
-///   web client exists only as a MANUAL fallback button (Telegram must not
-///   silently degrade to web mode).
-///
-/// @note History: this used to be fasthub_telegram_embed_widget.h; the old file was
-/// lost to an external exclusive file lock and could not be edited/deleted.
+/// Obsidian runs as a SEPARATE process. Its top-level HWND is positioned over
+/// this tab (no SetParent - that breaks hit-testing on Qt/Electron windows).
+/// FastHub owns only the coordinator: ProcessLauncher finds/starts the app,
+/// WindowTracker discovers the window, GeometrySync aligns it and
+/// shouldShowEmbed() decides visibility. An existing user-owned window is
+/// never taken over without explicit confirmation.
 class ObsidianEmbedWidget : public QWidget {
     Q_OBJECT
 public:
@@ -65,7 +48,6 @@ private slots:
     void launchOrAttach();
     void onProcessFinished(int exitCode, QProcess::ExitStatus status);
     void pollForWindow();
-    void showWebFallback();
 
 private:
     /// @brief Single entry point for all sync paths (timers, events, tab
@@ -98,7 +80,7 @@ private:
     QTimer m_pollTimer;             ///< Startup window poll (300 ms)
     QTimer m_fallbackTimer;         ///< Slow safety net (10 s)
     quint64 m_ayuHwnd = 0;
-    DWORD m_ayuPid = 0;        ///< FastHub_Telegram process id (focus checks)
+    DWORD m_ayuPid = 0;        ///< Obsidian process id (focus checks)
     void *m_winHook = nullptr; ///< WinEvent hook (HWINEVENTHOOK)
     HANDLE m_job =
         nullptr; ///< Job object: makes child appear under FastHub in Task Manager + kill-on-close

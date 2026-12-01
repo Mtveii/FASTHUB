@@ -14,6 +14,22 @@ constexpr const char *kKeyEditorFont = "ui.editor_font";
 constexpr const char *kKeyAyuLaunch = "ui.ayu_autolaunch";
 constexpr const char *kKeyAyuChrome = "ui.ayu_strip_chrome";
 constexpr const char *kKeyWebZoom = "ui.web_zoom";
+constexpr const char *kKeyShortcutPrefix = "ui.shortcut.";
+
+const QHash<QString, QString> &defaultShortcuts() {
+    static const QHash<QString, QString> defaults = {
+        {QStringLiteral("search"), QStringLiteral("Ctrl+K")},
+        {QStringLiteral("commandPalette"), QStringLiteral("Ctrl+P")},
+        {QStringLiteral("developer"), QStringLiteral("F12")},
+        {QStringLiteral("tab1"), QStringLiteral("Ctrl+1")},
+        {QStringLiteral("tab2"), QStringLiteral("Ctrl+2")},
+        {QStringLiteral("tab3"), QStringLiteral("Ctrl+3")},
+        {QStringLiteral("tab4"), QStringLiteral("Ctrl+4")},
+        {QStringLiteral("tab5"), QStringLiteral("Ctrl+5")},
+        {QStringLiteral("tab6"), QStringLiteral("Ctrl+6")},
+    };
+    return defaults;
+}
 } // namespace
 
 InterfaceSettings &InterfaceSettings::instance() {
@@ -63,6 +79,36 @@ void InterfaceSettings::initialize() {
         if (ok && n >= 70 && n <= 150)
             m_webZoom = n;
     }
+    for (auto it = defaultShortcuts().constBegin(); it != defaultShortcuts().constEnd(); ++it) {
+        const QString key = QString::fromLatin1(kKeyShortcutPrefix) + it.key();
+        m_shortcuts.insert(it.key(), db.getSetting(key).value_or(it.value()));
+    }
+}
+
+const QStringList &InterfaceSettings::shortcutActions() {
+    static const QStringList actions = defaultShortcuts().keys();
+    return actions;
+}
+
+QKeySequence InterfaceSettings::shortcut(const QString &action) const {
+    return QKeySequence(m_shortcuts.value(action, defaultShortcuts().value(action)));
+}
+
+bool InterfaceSettings::setShortcut(const QString &action, const QKeySequence &sequence) {
+    if (!defaultShortcuts().contains(action) || sequence.isEmpty()) {
+        return false;
+    }
+    const QString value = sequence.toString(QKeySequence::PortableText);
+    for (auto it = m_shortcuts.constBegin(); it != m_shortcuts.constEnd(); ++it) {
+        if (it.key() != action && it.value() == value) {
+            return false; // no silent double bindings
+        }
+    }
+    m_shortcuts.insert(action, value);
+    database::DatabaseManager::instance().setSetting(
+        QString::fromLatin1(kKeyShortcutPrefix) + action, value);
+    emit shortcutsChanged();
+    return true;
 }
 
 void InterfaceSettings::setTabIconSize(int px) {

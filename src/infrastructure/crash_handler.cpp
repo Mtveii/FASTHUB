@@ -1,5 +1,6 @@
 #include "crash_handler.h"
 
+#if defined(Q_OS_WIN)
 #include <windows.h>
 #include <dbghelp.h>
 
@@ -17,16 +18,14 @@ constexpr DWORD kMaxPathChars = 260;
 
 wchar_t g_logDirW[kMaxPathChars] = {};
 
-using MiniDumpWriteDumpFn =
-    BOOL(WINAPI *)(HANDLE, DWORD, HANDLE, MINIDUMP_TYPE, PMINIDUMP_EXCEPTION_INFORMATION,
-                   PMINIDUMP_USER_STREAM_INFORMATION, PMINIDUMP_CALLBACK_INFORMATION);
+using MiniDumpWriteDumpFn = BOOL(WINAPI *)(HANDLE, DWORD, HANDLE, MINIDUMP_TYPE,
+                                           PMINIDUMP_EXCEPTION_INFORMATION,
+                                           PMINIDUMP_USER_STREAM_INFORMATION,
+                                           PMINIDUMP_CALLBACK_INFORMATION);
 
-// Resolved during install(), never during exception handling: LoadLibrary and
-// GetProcAddress are not safe in a crash context (loader lock / heap).
 MiniDumpWriteDumpFn g_dumpFn = nullptr;
 HMODULE g_dbghelp = nullptr;
 
-/// @brief Crash-path logger: Win32 only, no Qt allocations, no C++ streams.
 void writeCrashLog(const char *text) {
     if (!g_logDirW[0]) {
         return;
@@ -51,8 +50,8 @@ void writeMinidump(EXCEPTION_POINTERS *pointers) {
     }
     wchar_t path[kMaxPathChars] = {};
     swprintf(path, kMaxPathChars, L"%ls\\crash.dmp", g_logDirW);
-    HANDLE file = CreateFileW(path, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL,
-                              nullptr);
+    HANDLE file =
+        CreateFileW(path, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (file == INVALID_HANDLE_VALUE) {
         return;
     }
@@ -84,7 +83,7 @@ LONG WINAPI fastHubUnhandledExceptionFilter(EXCEPTION_POINTERS *pointers) {
               GetCurrentThreadId());
     writeCrashLog(message);
     writeMinidump(pointers);
-    return EXCEPTION_CONTINUE_SEARCH; // Let WER / default handling proceed.
+    return EXCEPTION_CONTINUE_SEARCH;
 }
 
 } // namespace
@@ -106,3 +105,14 @@ void CrashHandler::install(const QString &logDir) {
 }
 
 } // namespace fasthub::infrastructure
+
+#else // !Q_OS_WIN
+
+namespace fasthub::infrastructure {
+
+// Unix builds rely on the OS core-dump handler; no crash-hook dependency.
+void CrashHandler::install(const QString &) {}
+
+} // namespace fasthub::infrastructure
+
+#endif

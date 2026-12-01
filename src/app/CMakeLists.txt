@@ -1,7 +1,9 @@
 add_executable(fasthub_app
     main.cpp
-    app.rc
 )
+if(WIN32)
+    target_sources(fasthub_app PRIVATE app.rc)
+endif()
 target_link_libraries(fasthub_app PRIVATE
     Qt6::Core
     Qt6::Gui

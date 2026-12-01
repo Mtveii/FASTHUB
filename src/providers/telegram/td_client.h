@@ -2,6 +2,11 @@
 
 #include <QString>
 #include <atomic>
+
+#if !defined(Q_OS_WIN)
+#include <QLibrary>
+#endif
+
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -56,6 +61,9 @@ private:
     void *m_sendFn = nullptr;
     void *m_receiveFn = nullptr;
     void *m_executeFn = nullptr;
+#if !defined(Q_OS_WIN)
+    std::unique_ptr<QLibrary> m_library; ///< owns libtdjson.so / .dylib
+#endif
 
     std::unique_ptr<std::thread> m_receiveThread;
     std::mutex m_sendMutex;

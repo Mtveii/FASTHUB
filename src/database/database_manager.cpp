@@ -173,8 +173,8 @@ bool DatabaseManager::runMigrations(QSqlDatabase db) {
         }
         QSqlQuery alter(db);
         if (!alter.exec(QStringLiteral("ALTER TABLE %1 ADD COLUMN %2;").arg(table, declaration))) {
-            infrastructure::Logger::instance().error(
-                "DB", "Migration failed: " + alter.lastError().text());
+            infrastructure::Logger::instance().error("DB", "Migration failed: " +
+                                                               alter.lastError().text());
             return false;
         }
         return true;
@@ -375,8 +375,8 @@ bool DatabaseManager::indexDocumentLocked(const std::string &internalId, const s
     deleteQuery.prepare("DELETE FROM search_index_fts WHERE internal_id = :id;");
     deleteQuery.bindValue(":id", idValue);
     if (!deleteQuery.exec()) {
-        infrastructure::Logger::instance().warn(
-            "DB", "FTS cleanup failed: " + deleteQuery.lastError().text());
+        infrastructure::Logger::instance().warn("DB", "FTS cleanup failed: " +
+                                                          deleteQuery.lastError().text());
         return false;
     }
 

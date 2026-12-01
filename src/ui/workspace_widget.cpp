@@ -498,13 +498,13 @@ void WorkspaceWidget::setupUi() {
         if (!m_fileModel) {
             return;
         }
-        int column = QFileSystemModel::Name;
+        int column = 0; // QFileSystemModel: 0 = Name, 1 = Size, 3 = Date Modified
         Qt::SortOrder order = Qt::AscendingOrder;
         if (mode == QStringLiteral("date")) {
-            column = QFileSystemModel::LastModified;
+            column = 3;
             order = Qt::DescendingOrder;
         } else if (mode == QStringLiteral("size")) {
-            column = QFileSystemModel::Size;
+            column = 1;
             order = Qt::DescendingOrder;
         }
         m_fileModel->sort(column, order);
@@ -517,11 +517,10 @@ void WorkspaceWidget::setupUi() {
             [this]() { createNewCanvas(); });
 
     connect(m_fileListToolbar, &FileListToolbar::dailyNoteRequested, this, [this]() {
-        const QString fileName = QDate::currentDate().toString(QStringLiteral("yyyy-MM-dd")) +
-                                 QStringLiteral(".md");
-        const QString dateNote = m_currentWorkspacePath.isEmpty()
-                                     ? fileName
-                                     : m_currentWorkspacePath + "/" + fileName;
+        const QString fileName =
+            QDate::currentDate().toString(QStringLiteral("yyyy-MM-dd")) + QStringLiteral(".md");
+        const QString dateNote =
+            m_currentWorkspacePath.isEmpty() ? fileName : m_currentWorkspacePath + "/" + fileName;
         openFileAtPath(dateNote, true);
     });
 
@@ -739,9 +738,7 @@ void WorkspaceWidget::showSidebarSearchResults() {
                 .arg(QString::fromStdString(result.title), QString::fromStdString(result.source)),
             m_sidebarSearchResults);
         // Only indexed workspace files can be opened directly.
-        item->setData(Qt::UserRole, QFileInfo::exists(QString::fromStdString(id))
-                                         ? QString::fromStdString(id)
-                                         : QString());
+        item->setData(Qt::UserRole, QFileInfo::exists(id) ? id : QString());
     }
 }
 
@@ -1462,7 +1459,9 @@ void WorkspaceWidget::onFileContextMenuRequested(const QPoint &pos) {
     } else if (selected == openDefaultAppAct) {
         QDesktopServices::openUrl(QUrl::fromLocalFile(filePath));
     } else if (selected == showInExplorerAct) {
-        QProcess::startDetached("explorer.exe", {"/select,", QDir::toNativeSeparators(filePath)});
+        // Open the containing folder on every platform; "select file" is
+        // Explorer-specific and not available on Linux/macOS.
+        QDesktopServices::openUrl(QUrl::fromLocalFile(info.absolutePath()));
     } else if (selected == renameAct) {
         bool ok = false;
         QString newName = QInputDialog::getText(

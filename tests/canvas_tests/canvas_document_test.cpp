@@ -206,8 +206,9 @@ void CanvasDocumentTest::bomHandling() {
     // parseFile handles BOM; parse() with BOM should also be tolerant via fromJson (it handles BOM?
     // but we test) For direct parse, strip manually as parseFile does — here we test parseFile path
     // Write temp file
-    const QString tmp = QDir::temp().filePath(
-        QStringLiteral("test_bom_%1.canvas").arg(QUuid::createUuid().toString(QUuid::WithoutBraces)));
+    const QString tmp =
+        QDir::temp().filePath(QStringLiteral("test_bom_%1.canvas")
+                                  .arg(QUuid::createUuid().toString(QUuid::WithoutBraces)));
     QFile f(tmp);
     QVERIFY(f.open(QIODevice::WriteOnly));
     f.write(json);

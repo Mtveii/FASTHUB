@@ -58,8 +58,8 @@ QString ProcessLauncher::locateExecutable() const {
         }
     }
     infrastructure::Logger::instance().warn(
-        "Telegram",
-        QStringLiteral("locateExecutable miss: %1").arg(candidates.join(QLatin1String(" | "))));
+        "Embed", QStringLiteral("%1 not found. Search paths: %2")
+                     .arg(m_imageName, candidates.join(QLatin1String(" | "))));
     return {};
 }
 

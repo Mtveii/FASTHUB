@@ -76,8 +76,8 @@ bool SearchDialog::eventFilter(QObject *obj, QEvent *event) {
         switch (key->key()) {
         case Qt::Key_Down:
             if (count > 0) {
-                m_resultsListWidget->setCurrentRow(qMin(m_resultsListWidget->currentRow() + 1,
-                                                        count - 1));
+                m_resultsListWidget->setCurrentRow(
+                    qMin(m_resultsListWidget->currentRow() + 1, count - 1));
                 return true;
             }
             break;

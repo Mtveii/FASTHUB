@@ -1,8 +1,10 @@
 #pragma once
 
 #include <QFuture>
+#include <QFutureWatcher>
 #include <QObject>
 #include <QTimer>
+#include <QVector>
 #include <atomic>
 #include <memory>
 #include "core/i_chat_provider.h"
@@ -41,7 +43,8 @@ private slots:
 
 private:
     std::shared_ptr<core::IChatProvider> m_provider;
-    QFuture<void> m_future; ///< Tracked so shutdown cannot outlive the worker
+    QFuture<void> m_future;                     ///< Tracked so shutdown cannot outlive the worker
+    QVector<QFutureWatcher<void> *> m_watchers; ///< Owned, child QObjects
     QTimer m_timer;
     std::atomic_bool m_syncInProgress{false};
 };

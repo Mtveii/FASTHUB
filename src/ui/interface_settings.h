@@ -1,7 +1,10 @@
 #pragma once
 
 #include <QObject>
+#include <QHash>
+#include <QKeySequence>
 #include <QString>
+#include <QStringList>
 
 namespace fasthub::ui {
 
@@ -47,6 +50,13 @@ public:
     int webZoomPercent() const { return m_webZoom; }
     void setWebZoomPercent(int pct);
 
+    // --- Shortcuts (editable, persisted) ---
+    static const QStringList &shortcutActions();
+    QKeySequence shortcut(const QString &action) const;
+
+    /// @brief false when empty or already bound to another action.
+    bool setShortcut(const QString &action, const QKeySequence &sequence);
+
 signals:
     void tabIconSizeChanged(int px);
     void fontSizeChanged(int pt);
@@ -55,6 +65,7 @@ signals:
     void autoSaveDelayChanged(int ms);
     void editorFontChanged(const QString &family);
     void webZoomChanged(int pct);
+    void shortcutsChanged();
 
 private:
     InterfaceSettings() = default;
@@ -68,6 +79,7 @@ private:
     bool m_ayuAutoLaunch = true;
     bool m_ayuStripChrome = true;
     int m_webZoom = 100;
+    QHash<QString, QString> m_shortcuts;
 };
 
 } // namespace fasthub::ui

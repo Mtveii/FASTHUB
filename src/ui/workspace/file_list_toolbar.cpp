@@ -68,9 +68,9 @@ FileListToolbar::FileListToolbar(QWidget *parent) : QWidget(parent) {
         QAction *actQuickSwitcher = menu.addAction("1. Quick Switcher (Ctrl+O)");
         QAction *actGraph = menu.addAction("2. Граф (Graph view)");
         QAction *actCanvas = menu.addAction("3. Холст (Canvas)");
-        QAction *actDailyNote = menu.addAction(
-        QStringLiteral("4. Ежедневная заметка (%1)")
-            .arg(QDate::currentDate().toString(QStringLiteral("yyyy-MM-dd"))));
+        QAction *actDailyNote =
+            menu.addAction(QStringLiteral("4. Ежедневная заметка (%1)")
+                               .arg(QDate::currentDate().toString(QStringLiteral("yyyy-MM-dd"))));
         QAction *actCommandPalette = menu.addAction("5. Палитра команд (Ctrl+P)");
         QAction *actBaseTable = menu.addAction("6. Базы / Таблица (Base)");
 

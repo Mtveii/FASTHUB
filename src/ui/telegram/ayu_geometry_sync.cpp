@@ -37,6 +37,7 @@ void GeometrySync::resetCache() {
     m_lastRgnValid = false;
 }
 
+#if defined(Q_OS_WIN)
 GeometrySync::ApplyResult GeometrySync::apply(HWND ayuHwnd, QWidget *mainWindow,
                                               QWidget *container) {
     if (!ayuHwnd || !mainWindow || !container || !container->isVisible()) {
@@ -108,5 +109,6 @@ GeometrySync::ApplyResult GeometrySync::apply(HWND ayuHwnd, QWidget *mainWindow,
 
     return result;
 }
+#endif // defined(Q_OS_WIN)
 
 } // namespace fasthub::ui::ayu

@@ -24,8 +24,7 @@ QString themeColor(const QString &role, const char *fallback) {
     // colors whenever a theme (re)applied, not only when the id changes.
     static const bool connected = []() {
         QObject::connect(&ThemeManager::instance(), &ThemeManager::themeApplied,
-                         &ThemeManager::instance(),
-                         []() { cache.clear(); });
+                         &ThemeManager::instance(), []() { cache.clear(); });
         return true;
     }();
     Q_UNUSED(connected);

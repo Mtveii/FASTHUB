@@ -1,6 +1,10 @@
 #include "td_client.h"
 
+#if defined(Q_OS_WIN)
 #include <windows.h>
+#else
+#include <QLibrary>
+#endif
 
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -50,17 +54,22 @@ TdClient::~TdClient() {
     if (m_receiveThread && m_receiveThread->joinable()) {
         m_receiveThread->join();
     }
+#if defined(Q_OS_WIN)
     if (m_lib) {
         FreeLibrary(static_cast<HMODULE>(m_lib));
     }
+#else
+    m_library.reset();
+    m_lib = nullptr;
+#endif
 }
 
 bool TdClient::loadLibrary() {
+#if defined(Q_OS_WIN)
     HMODULE lib = ::LoadLibraryA(kTdJsonDllName);
     if (!lib) {
         return false;
     }
-
     auto resolve = [lib](const char *name) -> void * {
         void *fn = reinterpret_cast<void *>(::GetProcAddress(lib, name));
         if (!fn) {
@@ -69,6 +78,23 @@ bool TdClient::loadLibrary() {
         }
         return fn;
     };
+#else
+    auto library = std::make_unique<QLibrary>(QStringLiteral("tdjson"));
+    if (!library->load()) {
+        infrastructure::Logger::instance().warn(
+            "Telegram", "libtdjson not found - TDLib integration disabled.");
+        return false;
+    }
+    auto resolve = [&library](const char *name) -> void * {
+        QFunctionPointer fn = library->resolve(name);
+        void *result = reinterpret_cast<void *>(fn);
+        if (!result) {
+            infrastructure::Logger::instance().error(
+                "Telegram", QStringLiteral("tdjson export missing: %1").arg(name));
+        }
+        return result;
+    };
+#endif
 
     m_createClientId = resolve("td_create_client_id");
     m_sendFn = resolve("td_send");
@@ -76,11 +102,20 @@ bool TdClient::loadLibrary() {
     m_executeFn = resolve("td_execute");
 
     if (!m_createClientId || !m_sendFn || !m_receiveFn || !m_executeFn) {
+#if defined(Q_OS_WIN)
         FreeLibrary(lib);
+#else
+        library->unload();
+#endif
         return false;
     }
 
+#if defined(Q_OS_WIN)
     m_lib = lib;
+#else
+    m_library = std::move(library);
+    m_lib = m_library.get();
+#endif
     return true;
 }
 

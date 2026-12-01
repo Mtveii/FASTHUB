@@ -48,7 +48,7 @@ void LocalFileProviderTest::rootIsRequiredBeforeUse() {
     QVERIFY(!locked.writeFile(m_root.filePath("x.txt").toStdString(), "nope"));
 
     QVERIFY(locked.setRootPath(m_root.path().toStdString()));
-    QVERIFY(!locked.setRootPath("Z:/definitely/missing/dir")); // invalid root rejected
+    QVERIFY(!locked.setRootPath(m_root.filePath("does-not-exist").toStdString()));
 }
 
 void LocalFileProviderTest::listDirectoryInsideRoot() {
@@ -91,13 +91,13 @@ void LocalFileProviderTest::pathTraversalIsRejected() {
     QVERIFY(!p.deleteFile(outside));
     QVERIFY(!p.createFile(outside, true));
 
-    const std::string traversal =
-        m_root.filePath("..\\..\\windows\\system32\\evil.txt").toStdString();
+    const std::string traversal = m_root.filePath("../../outside.txt").toStdString();
     QVERIFY(!p.isInsideRoot(traversal));
     QVERIFY(!p.writeFile(traversal, "evil"));
 
     // Absolute path to a location outside the root is also rejected.
-    QVERIFY(!p.isInsideRoot(std::string("C:\\Windows\\notepad.exe")));
+    const QString outsideAbsolute = QDir::rootPath() + QStringLiteral("/definitely-outside");
+    QVERIFY(!p.isInsideRoot(outsideAbsolute.toStdString()));
 }
 
 void LocalFileProviderTest::deleteProtectsRoot() {

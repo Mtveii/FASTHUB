@@ -1,7 +1,10 @@
 #pragma once
 
 #include <QMainWindow>
+#include <QShortcut>
+#include <QSystemTrayIcon>
 #include <QTabWidget>
+#include <QVector>
 #include <memory>
 #include "providers/telegram/telegram_provider.h"
 #include "providers/ai/ai_provider.h"
@@ -24,9 +27,16 @@ public:
 private slots:
     void openGlobalSearch();
     void openDeveloperMode();
+    void openCommandPalette();
+    void openDiagnostics();
+    void openThemeEditor();
+    void openShortcutEditor();
+    void openBackup();
 
 private:
     void setupUi();
+    void setupTray();
+    void rebuildShortcuts();
     QIcon providerIcon(const QString &resource, const QColor &color) const;
 
     QTabWidget *m_topTabs = nullptr;
@@ -39,6 +49,8 @@ private:
     std::shared_ptr<providers::discord::DiscordProvider> m_discordProvider;
     std::shared_ptr<search::SearchProvider> m_searchProvider;
     std::unique_ptr<sync::SyncService> m_syncService;
+    QSystemTrayIcon *m_tray = nullptr;
+    QVector<QShortcut *> m_shortcuts;
 };
 
 } // namespace fasthub::ui

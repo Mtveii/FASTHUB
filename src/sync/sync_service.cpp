@@ -17,10 +17,10 @@ SyncService::~SyncService() {
     stopSync();
     // Disconnect watchers first: their finished() lambda captures `this`,
     // which is already invalid while the destructor body runs.
-    const auto watchers = findChildren<QFutureWatcher<void> *>();
-    for (auto *watcher : watchers) {
+    for (auto *watcher : m_watchers) {
         watcher->disconnect();
     }
+    m_watchers.clear();
     m_future.cancel();
     m_future.waitForFinished();
 }
@@ -55,7 +55,9 @@ void SyncService::performSync() {
     auto *database = &database::DatabaseManager::instance();
 
     auto *watcher = new QFutureWatcher<void>(this);
+    m_watchers.append(watcher);
     connect(watcher, &QFutureWatcher<void>::finished, this, [this, watcher]() {
+        m_watchers.removeOne(watcher);
         watcher->deleteLater();
         m_syncInProgress.store(false);
         emit syncCompleted();

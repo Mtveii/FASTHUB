@@ -26,8 +26,8 @@ bool PluginManager::registerPlugin(std::shared_ptr<core::IPlugin> plugin, bool a
             "Plugins", QStringLiteral("Plugin getManifest() threw: %1").arg(e.what()));
         return false;
     } catch (...) {
-        infrastructure::Logger::instance().error(
-            "Plugins", "Plugin getManifest() threw unknown exception.");
+        infrastructure::Logger::instance().error("Plugins",
+                                                 "Plugin getManifest() threw unknown exception.");
         return false;
     }
 
@@ -35,8 +35,9 @@ bool PluginManager::registerPlugin(std::shared_ptr<core::IPlugin> plugin, bool a
         plugin->initialize();
     } catch (const std::exception &e) {
         infrastructure::Logger::instance().error(
-            "Plugins", QStringLiteral("Plugin '%1' threw during initialize(): %2")
-                           .arg(QString::fromStdString(manifest.name), QString::fromUtf8(e.what())));
+            "Plugins",
+            QStringLiteral("Plugin '%1' threw during initialize(): %2")
+                .arg(QString::fromStdString(manifest.name), QString::fromUtf8(e.what())));
         return false;
     } catch (...) {
         infrastructure::Logger::instance().error(
@@ -58,9 +59,8 @@ void PluginManager::shutdownAll() {
         const auto &plugin = m_plugins[i];
         if (!plugin)
             continue;
-        const QString name = i < m_manifests.size()
-                                 ? QString::fromStdString(m_manifests[i].name)
-                                 : QStringLiteral("unknown");
+        const QString name = i < m_manifests.size() ? QString::fromStdString(m_manifests[i].name)
+                                                    : QStringLiteral("unknown");
         try {
             plugin->shutdown();
         } catch (const std::exception &e) {
@@ -69,16 +69,14 @@ void PluginManager::shutdownAll() {
                                .arg(name, QString::fromUtf8(e.what())));
         } catch (...) {
             infrastructure::Logger::instance().error(
-                "Plugins", QStringLiteral("Plugin '%1' threw unknown exception during shutdown().")
-                               .arg(name));
+                "Plugins",
+                QStringLiteral("Plugin '%1' threw unknown exception during shutdown().").arg(name));
         }
     }
     m_plugins.clear();
     m_manifests.clear();
 }
 
-std::vector<core::PluginManifest> PluginManager::getLoadedPlugins() const {
-    return m_manifests;
-}
+std::vector<core::PluginManifest> PluginManager::getLoadedPlugins() const { return m_manifests; }
 
 } // namespace fasthub::plugins
