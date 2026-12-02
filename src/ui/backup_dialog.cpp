@@ -10,6 +10,7 @@
 #include <QVBoxLayout>
 
 #include "workspace/backup_service.h"
+#include "style_tokens.h"
 
 namespace fasthub::ui {
 
@@ -22,6 +23,9 @@ BackupDialog::BackupDialog(const QString &workspacePath, QWidget *parent) : QDia
         QStringLiteral("/backups");
 
     auto *layout = new QVBoxLayout(this);
+    layout->setContentsMargins(tokens::kSpace5Px, tokens::kSpace4Px, tokens::kSpace5Px,
+                               tokens::kSpace4Px);
+    layout->setSpacing(tokens::kSpace3Px);
     auto *form = new QFormLayout();
     m_source = new QLineEdit(workspacePath, this);
     m_backups = new QLineEdit(defaultBackups, this);

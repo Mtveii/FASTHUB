@@ -7,6 +7,7 @@
 #include <QMessageBox>
 
 #include "interface_settings.h"
+#include "style_tokens.h"
 
 namespace fasthub::ui {
 
@@ -15,6 +16,9 @@ ShortcutEditorDialog::ShortcutEditorDialog(QWidget *parent) : QDialog(parent) {
     resize(420, 320);
 
     auto *layout = new QVBoxLayout(this);
+    layout->setContentsMargins(tokens::kSpace5Px, tokens::kSpace4Px, tokens::kSpace5Px,
+                               tokens::kSpace4Px);
+    layout->setSpacing(tokens::kSpace3Px);
     layout->addWidget(new QLabel(QStringLiteral("Press a key combination, then Save."), this));
 
     auto *form = new QFormLayout();

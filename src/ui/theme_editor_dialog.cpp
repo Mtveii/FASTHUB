@@ -11,6 +11,7 @@
 #include <QPushButton>
 
 #include "theme_manager.h"
+#include "style_tokens.h"
 
 namespace fasthub::ui {
 
@@ -34,9 +35,21 @@ const QHash<QString, QString> &defaultPalette() {
 ThemeEditorDialog::ThemeEditorDialog(QWidget *parent) : QDialog(parent) {
     setWindowTitle(QStringLiteral("Create Theme"));
     resize(420, 460);
+
+    // Seed the editor from the active theme so a new palette starts from
+    // what the user already sees, not from hardcoded brand values.
     m_colors = defaultPalette();
+    for (const auto &theme : ThemeManager::instance().themes()) {
+        if (theme.id == ThemeManager::instance().currentThemeId() && !theme.colors.isEmpty()) {
+            m_colors = theme.colors;
+            break;
+        }
+    }
 
     auto *layout = new QVBoxLayout(this);
+    layout->setContentsMargins(tokens::kSpace5Px, tokens::kSpace4Px, tokens::kSpace5Px,
+                               tokens::kSpace4Px);
+    layout->setSpacing(tokens::kSpace3Px);
     auto *form = new QFormLayout();
     m_name = new QLineEdit(QStringLiteral("My Theme"), this);
     form->addRow(QStringLiteral("Name"), m_name);

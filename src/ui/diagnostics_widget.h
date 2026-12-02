@@ -1,6 +1,8 @@
 #pragma once
 
 #include <QDialog>
+#include <QFutureWatcher>
+#include <QVector>
 #include <memory>
 
 class QLabel;
@@ -52,6 +54,9 @@ private:
     QTableWidget *m_providersTable = nullptr;
     QTextBrowser *m_logView = nullptr;
     QLabel *m_storage = nullptr;
+    /// Background workers; parented to this dialog so they never outlive it.
+    QFutureWatcher<QVector<qint64>> *m_storageWatcher = nullptr;
+    QFutureWatcher<int> *m_cacheWatcher = nullptr;
 };
 
 } // namespace fasthub::ui

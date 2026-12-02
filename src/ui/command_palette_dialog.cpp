@@ -7,19 +7,38 @@
 #include <QListWidgetItem>
 #include <QVBoxLayout>
 
+#include "style_tokens.h"
+
 namespace fasthub::ui {
 
 CommandPaletteDialog::CommandPaletteDialog(const QVector<CommandAction> &actions, QWidget *parent)
     : QDialog(parent), m_actions(actions) {
     setWindowTitle(QStringLiteral("Command Palette"));
     resize(560, 380);
+    setStyleSheet(QStringLiteral("QDialog { background-color: palette(base); }"));
 
     auto *layout = new QVBoxLayout(this);
+    layout->setContentsMargins(tokens::kSpace5Px, tokens::kSpace4Px, tokens::kSpace5Px,
+                               tokens::kSpace4Px);
+    layout->setSpacing(tokens::kSpace3Px);
+
     m_search = new QLineEdit(this);
     m_search->setPlaceholderText(QStringLiteral("Type a command..."));
+    m_search->setStyleSheet(
+        QStringLiteral("QLineEdit { font-size: 15px; padding: %1; border-radius: %2; "
+                       "background-color: palette(base); color: palette(text); "
+                       "border: 1px solid palette(mid); }")
+            .arg(tokens::kSpace2, tokens::kRadiusSm));
     layout->addWidget(m_search);
 
     m_list = new QListWidget(this);
+    m_list->setStyleSheet(
+        QStringLiteral("QListWidget { background-color: palette(base); "
+                       "border: 1px solid palette(mid); border-radius: %1; outline: 0; }"
+                       "QListWidget::item { padding: %2 %3; border-radius: %1; }"
+                       "QListWidget::item:selected { background-color: palette(highlight); "
+                       "color: palette(highlighted-text); }")
+            .arg(tokens::kRadiusSm, tokens::kSpace2, tokens::kSpace4));
     layout->addWidget(m_list);
 
     m_search->installEventFilter(this);

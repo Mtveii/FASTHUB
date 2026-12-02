@@ -5,6 +5,7 @@
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
+#include <QFutureWatcher>
 #include <QHeaderView>
 #include <QLabel>
 #include <QMessageBox>
@@ -15,6 +16,7 @@
 #include <QTableWidgetItem>
 #include <QTextBrowser>
 #include <QTextStream>
+#include <QtConcurrent>
 #include <QVBoxLayout>
 #include <QWebEngineProfile>
 
@@ -132,6 +134,8 @@ void DiagnosticsWidget::buildProviders() {
         {QStringLiteral("Provider"), QStringLiteral("Status"), QStringLiteral("Detail")});
     m_providersTable->verticalHeader()->setVisible(false);
     m_providersTable->horizontalHeader()->setStretchLastSection(true);
+    m_providersTable->setAlternatingRowColors(true);
+    m_providersTable->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
     const QStringList names = {QStringLiteral("Telegram"), QStringLiteral("Discord"),
                                QStringLiteral("Steam"), QStringLiteral("AI"),
                                QStringLiteral("Sync")};
@@ -191,35 +195,67 @@ void DiagnosticsWidget::refresh() {
     }
     m_logView->setPlainText(tail);
 
+    // Directory sizes can take seconds on a large vault: never walk the disk
+    // on the UI thread (AGENTS.md §7). Cancel a previous scan and restart.
+    if (m_storageWatcher) {
+        m_storageWatcher->future().cancel();
+    } else {
+        m_storageWatcher = new QFutureWatcher<QVector<qint64>>(this);
+        connect(m_storageWatcher, &QFutureWatcher<QVector<qint64>>::finished, this, [this]() {
+            if (!m_storage || !m_storageWatcher) {
+                return;
+            }
+            const QVector<qint64> sizes = m_storageWatcher->future().result();
+            if (sizes.size() < 3) {
+                return;
+            }
+            m_storage->setText(
+                QStringLiteral("Vault: %1 (%2)<br>Web profiles cache: %3<br>Backups: %4")
+                    .arg(m_workspacePath,
+                         QString::number(sizes.at(0) / (1024 * 1024)) + QStringLiteral(" MB"),
+                         QString::number(sizes.at(1) / (1024 * 1024)) + QStringLiteral(" MB"),
+                         QString::number(sizes.at(2) / (1024 * 1024)) + QStringLiteral(" MB")));
+        });
+    }
+    m_storage->setText(QStringLiteral("Calculating folder sizes..."));
     const QString webProfiles = appData + QStringLiteral("/webprofiles");
-    m_storage->setText(
-        QStringLiteral("Vault: %1 (%2)<br>Web profiles cache: %3<br>Backups: %4")
-            .arg(m_workspacePath,
-                 QString::number(directorySize(m_workspacePath) / (1024 * 1024)) +
-                     QStringLiteral(" MB"),
-                 QString::number(directorySize(webProfiles) / (1024 * 1024)) +
-                     QStringLiteral(" MB"),
-                 QString::number(directorySize(appData + QStringLiteral("/backups")) /
-                                 (1024 * 1024)) +
-                     QStringLiteral(" MB")));
+    const QString backups = appData + QStringLiteral("/backups");
+    m_storageWatcher->setFuture(
+        QtConcurrent::run([workspacePath = m_workspacePath, webProfiles, backups]() {
+            return QVector<qint64>{directorySize(workspacePath), directorySize(webProfiles),
+                                   directorySize(backups)};
+        }));
 }
 
 void DiagnosticsWidget::clearWebCache() {
     const QString root = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) +
                          QStringLiteral("/webprofiles");
-    int removed = 0;
-    QDirIterator it(root, QStringList() << QStringLiteral("Cache") << QStringLiteral("Code Cache"),
-                    QDir::Dirs | QDir::NoDotAndDotDot, QDirIterator::Subdirectories);
-    while (it.hasNext()) {
-        if (QDir(it.next()).removeRecursively()) {
-            ++removed;
-        }
+    if (m_cacheWatcher) {
+        return; // already running
     }
-    infrastructure::Logger::instance().info(
-        "Diagnostics", QStringLiteral("Removed %1 web cache folders").arg(removed));
-    QMessageBox::information(this, QStringLiteral("Web cache"),
-                             QStringLiteral("Removed %1 cache folders.").arg(removed));
-    refresh();
+    m_cacheWatcher = new QFutureWatcher<int>(this);
+    connect(m_cacheWatcher, &QFutureWatcher<int>::finished, this, [this]() {
+        const int removed = m_cacheWatcher->future().result();
+        m_cacheWatcher->deleteLater();
+        m_cacheWatcher = nullptr;
+        infrastructure::Logger::instance().info(
+            "Diagnostics", QStringLiteral("Removed %1 web cache folders").arg(removed));
+        QMessageBox::information(this, QStringLiteral("Web cache"),
+                                 QStringLiteral("Removed %1 cache folders.").arg(removed));
+        refresh();
+    });
+    m_cacheWatcher->setFuture(QtConcurrent::run([root]() {
+        int removed = 0;
+        QDirIterator it(root,
+                        QStringList() << QStringLiteral("Cache") << QStringLiteral("Code Cache"),
+                        QDir::Dirs | QDir::NoDotAndDotDot, QDirIterator::Subdirectories);
+        while (it.hasNext()) {
+            if (QDir(it.next()).removeRecursively()) {
+                ++removed;
+            }
+        }
+        return removed;
+    }));
 }
 
 } // namespace fasthub::ui
