@@ -1,4 +1,4 @@
-﻿name: FastHub CI
+name: FastHub CI
 
 on:
   push:

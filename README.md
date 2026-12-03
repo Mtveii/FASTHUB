@@ -93,14 +93,14 @@ FastHub/
 
 ### Требования
 
-- `Windows 10/11 x64`, `Visual Studio 2022` (MSVC 19.51+), `CMake 3.25+`, `Ninja`, `Qt 6.9.3` (`win64_msvc2022_64`)
-- `Git` с `submodules` (для `third_party`)
+- `Windows 10/11 x64`, `Visual Studio 2022` (MSVC 19.51+), `CMake 3.22+`, `Ninja`, `Qt 6.9.3` (`win64_msvc2022_64`)
+- `Git` (сабмодулей нет — все зависимости лежат в `third_party/` в репозитории)
 
 ### Сборка (x64 Release, рекомендуемо)
 
 ```powershell
-# 1. Клонируй с сабмодулями
-git clone --recursive https://github.com/FastHub/FastHub.git
+# 1. Клонируй репозиторий
+git clone https://github.com/FastHub/FastHub.git
 cd FastHub
 
 # 2. Укажи Qt (если не в PATH)
@@ -112,7 +112,7 @@ cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 # 4. Сборка
 cmake --build build --parallel
 
-# 5. Тесты (14 suites)
+# 5. Тесты (15 suites)
 $env:PATH = "C:/Qt/6.9.3/msvc2022_64/bin;$env:PATH"
 ctest --test-dir build -C Release --output-on-failure
 
@@ -130,13 +130,28 @@ cmake -S . -B build-arm64 -G "Visual Studio 17 2022" -A ARM64 -DCMAKE_BUILD_TYPE
 cmake --build build-arm64 --config Release --parallel
 ```
 
+### Linux (Ubuntu 25.10, Qt 6.9)
+
+```bash
+sudo apt-get update
+sudo apt-get install -y cmake ninja-build g++ qt6-base-dev qt6-webengine-dev \
+  qt6-svg-dev libqt6sql6-sqlite libgl1 libegl1 libxkbcommon0 libdbus-1-3
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
+cmake --build build --parallel
+ctest --test-dir build --output-on-failure
+./build/src/app/FastHub
+```
+
+На Linux нативный захват HWND недоступен: вкладка Telegram использует официальный
+веб-клиент, Obsidian показывает подсказку. Остальные разделы работают так же.
+
 ### AyuGram (Telegram) — отдельный процесс
 
-```powershell
-# Исходники уже в third_party/ayugram/src, иконки/версия пропатчены на FastHub_Telegram
-# Бинарник-артефакт (патченный) — third_party/ayugram/FastHub_Telegram.exe (233672704, 7 размеров ico + VERSIONINFO FastHub_Telegram)
-# Полная сборка AyuGram требует Libraries/ThirdParty (см. third_party/ayugram/src/AGENTS.md)
-```
+Исходники AyuGram лежат в `third_party/ayugram/src`. **Готовый бинарник НЕ лежит в git**
+(`.gitignore` исключает `*.exe`, файл ~230 МБ): положите собранный
+`FastHub_Telegram.exe` в `third_party/ayugram/` вручную или соберите AyuGram из исходников
+(см. `third_party/ayugram/src/README.md`). Без бинарника вкладка Telegram показывает
+оверлей с кнопкой запуска и ручным веб-фолбэком — остальные модули работают нормально.
 
 ---
 

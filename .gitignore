@@ -290,3 +290,18 @@ TODO.md
 !assets/**/*.ttf
 !*.clang-format
 !*.editorconfig
+
+# ---------------------------------------------------------------------------
+# 15. Legitimate source files caught by broad patterns above
+# ---------------------------------------------------------------------------
+# "style_tokens" and "secretsaver" are source files, not secrets/generated code.
+!src/ui/style_tokens.h
+!tools/secretsaver.cpp
+
+# AyuGram source contains files whose names match *token* / ui_* / secret / countries.
+!third_party/ayugram/src/**/
+!third_party/ayugram/src/**/*token*
+!third_party/ayugram/src/**/*Token*
+!third_party/ayugram/src/**/ui_*.h
+!third_party/ayugram/src/**/secret.*
+!third_party/ayugram/src/**/countries/
