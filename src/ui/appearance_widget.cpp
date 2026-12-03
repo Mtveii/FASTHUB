@@ -261,6 +261,20 @@ void AppearanceWidget::setupUi() {
         new QCheckBox("Отображать строку заголовка для каждой вкладки.", interfacePage));
     intLayout->addWidget(new QCheckBox(
         "Отображать вертикальную панель инструментов в боковой части окна.", interfacePage));
+
+    // Visible sections: unchecking removes the section from the top panel
+    // (or hides its command from the palette / tray). Persisted immediately.
+    auto *sectionsGroup = new QGroupBox(QStringLiteral("Visible sections"), interfacePage);
+    auto *sectionsLayout = new QVBoxLayout(sectionsGroup);
+    auto &settings = InterfaceSettings::instance();
+    for (const QString &id : InterfaceSettings::sectionIds()) {
+        auto *box = new QCheckBox(settings.sectionLabel(id), sectionsGroup);
+        box->setChecked(settings.isSectionVisible(id));
+        connect(box, &QCheckBox::toggled, &settings,
+                [&settings, id](bool checked) { settings.setSectionVisible(id, checked); });
+        sectionsLayout->addWidget(box);
+    }
+    intLayout->addWidget(sectionsGroup);
     intLayout->addStretch();
     m_settingsStack->addWidget(interfacePage);
 

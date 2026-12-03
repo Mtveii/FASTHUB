@@ -1,9 +1,11 @@
 #include <QtTest/QtTest>
 #include <QApplication>
+#include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QStandardPaths>
 
 #include "ui/theme_manager.h"
+#include "ui/interface_settings.h"
 
 using fasthub::ui::ThemeInfo;
 using fasthub::ui::ThemeManager;
@@ -17,6 +19,7 @@ private slots:
     void darkAndLightVariantsExist();
     void applyKnownAndUnknownThemes();
     void customThemeRoundTrip();
+    void sectionVisibilityPersists();
 
 private:
     QTemporaryDir m_tempDir;
@@ -110,6 +113,22 @@ void ThemeManagerTest::customThemeRoundTrip() {
     // Custom can be removed.
     QVERIFY(tm.removeCustomTheme(uniqueId));
     QVERIFY(tm.currentThemeId() != uniqueId); // fell back to a valid theme
+}
+
+void ThemeManagerTest::sectionVisibilityPersists() {
+    auto &settings = fasthub::ui::InterfaceSettings::instance();
+    settings.initialize();
+    const QString id = QStringLiteral("diagnostics");
+    const bool original = settings.isSectionVisible(id);
+    QSignalSpy spy(&settings, &fasthub::ui::InterfaceSettings::sectionVisibilityChanged);
+    QVERIFY(spy.isValid());
+
+    settings.setSectionVisible(id, !original);
+    QCOMPARE(settings.isSectionVisible(id), !original);
+    QCOMPARE(spy.count(), 1);
+
+    settings.setSectionVisible(id, original);
+    QCOMPARE(settings.isSectionVisible(id), original);
 }
 
 QTEST_MAIN(ThemeManagerTest)

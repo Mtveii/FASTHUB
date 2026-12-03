@@ -57,6 +57,13 @@ public:
     /// @brief false when empty or already bound to another action.
     bool setShortcut(const QString &action, const QKeySequence &sequence);
 
+    // --- Section visibility (top tabs + new tools) ---
+    /// @brief IDs of every hideable section (tabs and dialogs).
+    static const QStringList &sectionIds();
+    static QString sectionLabel(const QString &id);
+    bool isSectionVisible(const QString &id) const;
+    void setSectionVisible(const QString &id, bool visible);
+
 signals:
     void tabIconSizeChanged(int px);
     void fontSizeChanged(int pt);
@@ -66,6 +73,7 @@ signals:
     void editorFontChanged(const QString &family);
     void webZoomChanged(int pct);
     void shortcutsChanged();
+    void sectionVisibilityChanged(const QString &id, bool visible);
 
 private:
     InterfaceSettings() = default;
@@ -80,6 +88,7 @@ private:
     bool m_ayuStripChrome = true;
     int m_webZoom = 100;
     QHash<QString, QString> m_shortcuts;
+    QHash<QString, bool> m_sectionVisible;
 };
 
 } // namespace fasthub::ui

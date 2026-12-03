@@ -15,6 +15,24 @@ constexpr const char *kKeyAyuLaunch = "ui.ayu_autolaunch";
 constexpr const char *kKeyAyuChrome = "ui.ayu_strip_chrome";
 constexpr const char *kKeyWebZoom = "ui.web_zoom";
 constexpr const char *kKeyShortcutPrefix = "ui.shortcut.";
+constexpr const char *kKeySectionPrefix = "ui.section.";
+
+const QHash<QString, QString> &defaultSectionLabels() {
+    static const QHash<QString, QString> labels = {
+        {QStringLiteral("workspace"), QStringLiteral("Workspace")},
+        {QStringLiteral("telegram"), QStringLiteral("Telegram")},
+        {QStringLiteral("discord"), QStringLiteral("Discord")},
+        {QStringLiteral("obsidian"), QStringLiteral("Obsidian")},
+        {QStringLiteral("steam"), QStringLiteral("Steam")},
+        {QStringLiteral("ai"), QStringLiteral("AI")},
+        {QStringLiteral("plugins"), QStringLiteral("Plugins")},
+        {QStringLiteral("diagnostics"), QStringLiteral("Diagnostics")},
+        {QStringLiteral("themeEditor"), QStringLiteral("Theme editor")},
+        {QStringLiteral("shortcutEditor"), QStringLiteral("Keyboard shortcuts")},
+        {QStringLiteral("backup"), QStringLiteral("Backup & Restore")},
+    };
+    return labels;
+}
 
 const QHash<QString, QString> &defaultShortcuts() {
     static const QHash<QString, QString> defaults = {
@@ -83,6 +101,36 @@ void InterfaceSettings::initialize() {
         const QString key = QString::fromLatin1(kKeyShortcutPrefix) + it.key();
         m_shortcuts.insert(it.key(), db.getSetting(key).value_or(it.value()));
     }
+    for (auto it = defaultSectionLabels().constBegin(); it != defaultSectionLabels().constEnd();
+         ++it) {
+        const QString key = QString::fromLatin1(kKeySectionPrefix) + it.key();
+        m_sectionVisible.insert(it.key(), db.getSetting(key).value_or(QStringLiteral("1")) !=
+                                              QStringLiteral("0"));
+    }
+}
+
+const QStringList &InterfaceSettings::sectionIds() {
+    static const QStringList ids = defaultSectionLabels().keys();
+    return ids;
+}
+
+QString InterfaceSettings::sectionLabel(const QString &id) {
+    return defaultSectionLabels().value(id, id);
+}
+
+bool InterfaceSettings::isSectionVisible(const QString &id) const {
+    return m_sectionVisible.value(id, true);
+}
+
+void InterfaceSettings::setSectionVisible(const QString &id, bool visible) {
+    if (!defaultSectionLabels().contains(id) || isSectionVisible(id) == visible) {
+        return;
+    }
+    m_sectionVisible.insert(id, visible);
+    database::DatabaseManager::instance().setSetting(QString::fromLatin1(kKeySectionPrefix) + id,
+                                                     visible ? QStringLiteral("1")
+                                                             : QStringLiteral("0"));
+    emit sectionVisibilityChanged(id, visible);
 }
 
 const QStringList &InterfaceSettings::shortcutActions() {

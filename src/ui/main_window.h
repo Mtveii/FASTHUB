@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QHash>
 #include <QMainWindow>
 #include <QShortcut>
 #include <QSystemTrayIcon>
@@ -37,6 +38,7 @@ private:
     void setupUi();
     void setupTray();
     void rebuildShortcuts();
+    void applySectionVisibility();
     QIcon providerIcon(const QString &resource, const QColor &color) const;
 
     QTabWidget *m_topTabs = nullptr;
@@ -50,7 +52,9 @@ private:
     std::shared_ptr<search::SearchProvider> m_searchProvider;
     std::unique_ptr<sync::SyncService> m_syncService;
     QSystemTrayIcon *m_tray = nullptr;
+    QAction *m_trayDiagnostics = nullptr;
     QVector<QShortcut *> m_shortcuts;
+    QHash<QString, QWidget *> m_sectionWidgets;
 };
 
 } // namespace fasthub::ui

@@ -138,7 +138,8 @@ void MainWindow::setupTray() {
         raise();
     });
     menu->addAction(QStringLiteral("Global search"), this, &MainWindow::openGlobalSearch);
-    menu->addAction(QStringLiteral("Diagnostics"), this, &MainWindow::openDiagnostics);
+    m_trayDiagnostics =
+        menu->addAction(QStringLiteral("Diagnostics"), this, &MainWindow::openDiagnostics);
     menu->addSeparator();
     menu->addAction(QStringLiteral("Quit"), qApp, &QCoreApplication::quit);
     m_tray->setContextMenu(menu);
@@ -242,7 +243,43 @@ void MainWindow::setupUi() {
         },
         Qt::UniqueConnection);
 
+    // Stable id -> widget map for persisted visibility (indices stay valid
+    // because QTabWidget::setTabVisible() does not remove tabs).
+    m_sectionWidgets.insert(QStringLiteral("workspace"), m_topTabs->widget(0));
+    m_sectionWidgets.insert(QStringLiteral("telegram"), m_topTabs->widget(1));
+    m_sectionWidgets.insert(QStringLiteral("discord"), m_topTabs->widget(2));
+    m_sectionWidgets.insert(QStringLiteral("obsidian"), m_topTabs->widget(3));
+    m_sectionWidgets.insert(QStringLiteral("steam"), m_topTabs->widget(4));
+    m_sectionWidgets.insert(QStringLiteral("ai"), m_topTabs->widget(5));
+    m_sectionWidgets.insert(QStringLiteral("plugins"), m_topTabs->widget(6));
+    applySectionVisibility();
+
+    connect(&InterfaceSettings::instance(), &InterfaceSettings::sectionVisibilityChanged, this,
+            &MainWindow::applySectionVisibility);
+
     setCentralWidget(m_topTabs);
+}
+
+void MainWindow::applySectionVisibility() {
+    auto &settings = InterfaceSettings::instance();
+    for (auto it = m_sectionWidgets.constBegin(); it != m_sectionWidgets.constEnd(); ++it) {
+        const int index = m_topTabs->indexOf(it.value());
+        if (index >= 0) {
+            m_topTabs->setTabVisible(index, settings.isSectionVisible(it.key()));
+        }
+    }
+    // A hidden current tab cannot stay selected: move to the first visible one.
+    if (!m_topTabs->isTabVisible(m_topTabs->currentIndex())) {
+        for (int i = 0; i < m_topTabs->count(); ++i) {
+            if (m_topTabs->isTabVisible(i)) {
+                m_topTabs->setCurrentIndex(i);
+                break;
+            }
+        }
+    }
+    if (m_trayDiagnostics) {
+        m_trayDiagnostics->setVisible(settings.isSectionVisible(QStringLiteral("diagnostics")));
+    }
 }
 
 void MainWindow::setInitialWorkspacePath(const QString &path) {
@@ -263,22 +300,39 @@ void MainWindow::openDeveloperMode() {
 
 void MainWindow::openCommandPalette() {
     QVector<CommandAction> actions;
-    for (int i = 0; i < m_topTabs->count(); ++i) {
-        const int index = i;
-        actions.append({QStringLiteral("Open ") + m_topTabs->tabText(i),
+    auto &settings = InterfaceSettings::instance();
+    for (const QString &id : InterfaceSettings::sectionIds()) {
+        QWidget *widget = m_sectionWidgets.value(id, nullptr);
+        if (!widget || !settings.isSectionVisible(id)) {
+            continue;
+        }
+        const int index = m_topTabs->indexOf(widget);
+        if (index < 0) {
+            continue;
+        }
+        actions.append({QStringLiteral("Open ") + settings.sectionLabel(id),
                         QStringLiteral("Switch to this tab"),
                         [this, index]() { m_topTabs->setCurrentIndex(index); }});
     }
     actions.append({QStringLiteral("Global search"), QStringLiteral("Ctrl+K style quick switcher"),
                     [this]() { openGlobalSearch(); }});
-    actions.append({QStringLiteral("Diagnostics"), QStringLiteral("Health and provider statuses"),
-                    [this]() { openDiagnostics(); }});
-    actions.append({QStringLiteral("Theme editor"), QStringLiteral("Create a custom palette"),
-                    [this]() { openThemeEditor(); }});
-    actions.append({QStringLiteral("Keyboard shortcuts"), QStringLiteral("Edit global hotkeys"),
-                    [this]() { openShortcutEditor(); }});
-    actions.append({QStringLiteral("Backup & Restore"),
-                    QStringLiteral("Vault backup with checksums"), [this]() { openBackup(); }});
+    if (settings.isSectionVisible(QStringLiteral("diagnostics"))) {
+        actions.append({QStringLiteral("Diagnostics"),
+                        QStringLiteral("Health and provider statuses"),
+                        [this]() { openDiagnostics(); }});
+    }
+    if (settings.isSectionVisible(QStringLiteral("themeEditor"))) {
+        actions.append({QStringLiteral("Theme editor"), QStringLiteral("Create a custom palette"),
+                        [this]() { openThemeEditor(); }});
+    }
+    if (settings.isSectionVisible(QStringLiteral("shortcutEditor"))) {
+        actions.append({QStringLiteral("Keyboard shortcuts"), QStringLiteral("Edit global hotkeys"),
+                        [this]() { openShortcutEditor(); }});
+    }
+    if (settings.isSectionVisible(QStringLiteral("backup"))) {
+        actions.append({QStringLiteral("Backup & Restore"),
+                        QStringLiteral("Vault backup with checksums"), [this]() { openBackup(); }});
+    }
     actions.append({QStringLiteral("Developer mode"), QStringLiteral("Internal tools"),
                     [this]() { openDeveloperMode(); }});
 
